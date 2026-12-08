@@ -6,6 +6,10 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
 const nextConfig: NextConfig = {
   output: "standalone",
 
+  // /_next/image (Next 16.3.5) bisa macet permanen per varian gambar bila klien membatalkan request di tengah jalan,
+  // sampai server di-restart. Semua gambar di sini aset statis kecil, jadi disajikan langsung tanpa optimisasi.
+  images: { unoptimized: true },
+
   webpack(config) {
     config.module.rules.push({
       test: /\.svg$/,
