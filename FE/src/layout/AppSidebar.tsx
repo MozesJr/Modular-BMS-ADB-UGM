@@ -358,11 +358,12 @@ const AppSidebar: React.FC = () => {
               </span>
             </div>
           ) : (
+            /* Sidebar selalu gelap, jadi pakai logo putih */
             <Image
-              src="/images/logo/LogoGamaBMS1.png"
+              src="/images/logo/LogoGamaBMSWhite1.png"
               alt="Logo"
-              width={32}
-              height={32}
+              width={48}
+              height={48}
             />
           )}
         </Link>
