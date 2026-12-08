@@ -2,11 +2,10 @@ FROM node:22-alpine AS base
 WORKDIR /app
 
 FROM base AS deps
-COPY package.json ./
-# next-auth beta belum declare peer range utk Next 16 (lihat README)
-# package-lock.json sengaja TIDAK di-copy: lockfile digenerate di Mac (darwin-arm64),
-# sementara image ini Linux x64 — biarkan npm resolve dependency fresh untuk platform ini.
-RUN npm install --legacy-peer-deps
+COPY package.json package-lock.json ./
+# npm ci memasang versi persis seperti lockfile (lockfile memuat biner Linux musl x64/arm64).
+# --legacy-peer-deps: next-auth beta belum declare peer range utk Next 16 (lihat README).
+RUN npm ci --legacy-peer-deps
 
 FROM base AS builder
 # BACKEND_URL dipakai di next.config.ts rewrites() — dengan output:"standalone",
