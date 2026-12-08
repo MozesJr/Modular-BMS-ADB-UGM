@@ -79,30 +79,49 @@ function lineFrom(buckets: HistoryBucket[], key: keyof HistoryBucket, gapMs: num
 export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) {
   const [history, setHistory] = useState<DeviceHistory | null>(null);
   const [hours, setHours] = useState(24);
+  const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [selectedPackIndex, setSelectedPackIndex] = useState<number | null>(null);
   const [voltageView, setVoltageView] = useState<"envelope" | "percell">("envelope");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const datePickerRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<flatpickr.Instance | null>(null);
 
   useEffect(() => {
     if (!datePickerRef.current) return;
-    const today = new Date();
-    const pastDate = new Date();
-    pastDate.setHours(today.getHours() - hours);
+    let valueOnOpen = "";
     const fp = flatpickr(datePickerRef.current, {
       mode: "range",
       static: true,
       monthSelectorType: "static",
       dateFormat: "M d, Y",
-      defaultDate: [pastDate, today],
+      maxDate: new Date().setHours(23, 59, 59, 999),
       clickOpens: true,
+      onOpen: (_dates, value) => {
+        valueOnOpen = value;
+      },
+      // Diterapkan saat picker ditutup, hanya bila pilihannya berubah. Satu tanggal saja = hari itu.
+      onClose: (dates, value) => {
+        if (dates.length === 0 || value === valueOnOpen) return;
+        const from = new Date(dates[0]).setHours(0, 0, 0, 0);
+        const to = new Date(dates[dates.length - 1]).setHours(23, 59, 59, 999);
+        setCustomRange({ from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+      },
     });
+    pickerRef.current = fp;
     return () => {
-      if (fp && !Array.isArray(fp)) fp.destroy();
+      pickerRef.current = null;
+      fp.destroy();
     };
-  }, [hours]);
+  }, []);
+
+  // Selama preset aktif, isi picker mengikuti preset.
+  useEffect(() => {
+    if (customRange) return;
+    const now = new Date();
+    pickerRef.current?.setDate([new Date(now.getTime() - hours * 3600_000), now], false);
+  }, [hours, customRange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,7 +129,8 @@ export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) 
       setIsLoading(true);
       setError(null);
       try {
-        const data = await api.get<DeviceHistory>(`/devices/${deviceId}/history?hours=${hours}&bucket=auto&cells=1`);
+        const range = customRange ? new URLSearchParams(customRange).toString() : `hours=${hours}`;
+        const data = await api.get<DeviceHistory>(`/devices/${deviceId}/history?${range}&bucket=auto&cells=1`);
         if (cancelled) return;
         setHistory(data);
         setSelectedPackIndex((prev) =>
@@ -126,7 +146,7 @@ export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) 
     return () => {
       cancelled = true;
     };
-  }, [deviceId, hours]);
+  }, [deviceId, hours, customRange]);
 
   const selectedPack = history?.packs.find((p) => p.index === selectedPackIndex) ?? null;
   const bucketSeconds = history?.bucketSeconds ?? 120;
@@ -229,9 +249,12 @@ export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) 
                 <button
                   key={opt.hours}
                   type="button"
-                  onClick={() => setHours(opt.hours)}
+                  onClick={() => {
+                    setHours(opt.hours);
+                    setCustomRange(null);
+                  }}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                    hours === opt.hours ? "shadow-sm bg-white text-gray-900 dark:bg-gray-800 dark:text-white" : "text-gray-500 dark:text-gray-400 hover:text-gray-800"
+                    !customRange && hours === opt.hours ? "shadow-sm bg-white text-gray-900 dark:bg-gray-800 dark:text-white" : "text-gray-500 dark:text-gray-400 hover:text-gray-800"
                   }`}
                 >
                   {opt.label}

@@ -5,6 +5,7 @@
 //
 // Query:
 //   ?hours=24        rentang waktu (default 24, clamp ke MAX_HOURS)
+//   ?from=&to=       rentang kustom ISO-8601 (berpasangan, maks MAX_HOURS); mengalahkan hours
 //   ?bucket=auto|<detik>  lebar bucket; auto = 6h→30s, 24h→2m, 7h→15m (clamp 10..3600)
 //   ?cells=1         sertakan rata-rata voltage per cell per bucket (untuk chart per-cell)
 import { NextResponse } from "next/server";
@@ -13,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { assertCanView, requireAuth } from "@/lib/authz";
 import { route } from "@/lib/http";
 import { ENERGY_GAP_S } from "@/lib/energy";
+import { resolveWindow } from "@/lib/history";
 
 const DEFAULT_HOURS = 24;
 const MAX_HOURS = 24 * 30;
@@ -83,8 +85,14 @@ export const GET = route<{ params: Promise<{ id: string }> }>(async (req, { para
 
   const { searchParams } = new URL(req.url);
   const hoursParam = Number(searchParams.get("hours"));
-  const hours =
+  const presetHours =
     Number.isFinite(hoursParam) && hoursParam > 0 ? Math.min(hoursParam, MAX_HOURS) : DEFAULT_HOURS;
+  const { from, to, hours } = resolveWindow(
+    { from: searchParams.get("from") ?? undefined, to: searchParams.get("to") ?? undefined },
+    presetHours,
+    MAX_HOURS,
+    new Date(),
+  );
 
   const bucketParam = searchParams.get("bucket");
   let bucketSeconds = autoBucketSeconds(hours);
@@ -96,7 +104,7 @@ export const GET = route<{ params: Promise<{ id: string }> }>(async (req, { para
   }
   const includeCells = searchParams.get("cells") === "1";
 
-  const from = new Date(Date.now() - hours * 60 * 60 * 1000);
+  const until = to ? Prisma.sql`AND "recordedAt" <= ${to}` : Prisma.empty;
   const bucketInterval = Prisma.sql`make_interval(secs => ${bucketSeconds})`;
 
   const [cellAgg, tempAgg, cellPer, energyAgg] = await Promise.all([
@@ -107,7 +115,7 @@ export const GET = route<{ params: Promise<{ id: string }> }>(async (req, { para
              MAX("voltage") AS cellmax,
              AVG("voltage") AS cellavg
       FROM "CellHistory"
-      WHERE "deviceId" = ${id} AND "recordedAt" >= ${from}
+      WHERE "deviceId" = ${id} AND "recordedAt" >= ${from} ${until}
       GROUP BY bucket, "packIndex"
       ORDER BY bucket ASC`,
     prisma.$queryRaw<TempAggRow[]>`
@@ -119,7 +127,7 @@ export const GET = route<{ params: Promise<{ id: string }> }>(async (req, { para
              AVG("soc") AS socavg,
              bool_or("balancerConnected") AS balanceron
       FROM "PackHistory"
-      WHERE "deviceId" = ${id} AND "recordedAt" >= ${from}
+      WHERE "deviceId" = ${id} AND "recordedAt" >= ${from} ${until}
       GROUP BY bucket, "packIndex"
       ORDER BY bucket ASC`,
     includeCells
@@ -129,7 +137,7 @@ export const GET = route<{ params: Promise<{ id: string }> }>(async (req, { para
                  "cellIndex",
                  AVG("voltage") AS vavg
           FROM "CellHistory"
-          WHERE "deviceId" = ${id} AND "recordedAt" >= ${from}
+          WHERE "deviceId" = ${id} AND "recordedAt" >= ${from} ${until}
           GROUP BY bucket, "packIndex", "cellIndex"
           ORDER BY bucket ASC`
       : Promise.resolve<CellPerRow[]>([]),
@@ -146,7 +154,7 @@ export const GET = route<{ params: Promise<{ id: string }> }>(async (req, { para
           lag("power") OVER w AS prev_power,
           lag("recordedAt") OVER w AS prev_t
         FROM "PackHistory"
-        WHERE "deviceId" = ${id} AND "recordedAt" >= ${from}
+        WHERE "deviceId" = ${id} AND "recordedAt" >= ${from} ${until}
         WINDOW w AS (PARTITION BY "packIndex" ORDER BY "recordedAt")
       ),
       seg AS (
@@ -260,7 +268,7 @@ export const GET = route<{ params: Promise<{ id: string }> }>(async (req, { para
 
   return NextResponse.json({
     from: from.toISOString(),
-    to: new Date().toISOString(),
+    to: (to ?? new Date()).toISOString(),
     hours,
     bucketSeconds,
     packs,
