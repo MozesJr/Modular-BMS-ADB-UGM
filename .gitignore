@@ -13,3 +13,15 @@ cookies*.txt
 # node_modules/lockfile-nya tidak perlu ikut repo (Dockerfile sudah build sendiri).
 tools/simulator/node_modules/
 tools/simulator/package-lock.json
+
+# Uji black box lokal: env, sertifikat, password broker, akun uji
+.uji-local/
+docs/uji-blackbox/akun-uji.md
+scripts/node_modules/
+.env.test
+.env.*.local
+password_file
+
+# Kumpulan gambar untuk diunggah ke dokumen (salinan dari screenshots/)
+docs/uji-blackbox/screenshots-final/
+docs/uji-blackbox/screenshots-final.zip

@@ -1,0 +1,88 @@
+# Override UJI BLACK BOX (LOKAL SAJA). File compose utama tidak diubah. Jalankan lewat scripts/uji/compose.sh.
+services:
+  postgres-uji:
+    image: postgres:16-alpine
+    container_name: bms-uji-postgres
+    environment:
+      POSTGRES_USER: bms_uji
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?jalankan lewat scripts/uji/compose.sh}
+      POSTGRES_DB: bms_uji
+    volumes:
+      - pg-uji:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bms_uji -d bms_uji"]
+      interval: 3s
+      retries: 20
+    networks: [bms-network]
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: bms-uji-mailpit
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:465
+      MP_SMTP_TLS_CERT: /tls/smtp.crt
+      MP_SMTP_TLS_KEY: /tls/smtp.key
+      MP_SMTP_REQUIRE_TLS: "true"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+    volumes:
+      - ./.uji-local/tls:/tls:ro
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      bms-network:
+        aliases: [smtp.gmail.com]
+
+  mosquitto:
+    image: bms-uji-mqtt:local
+    container_name: bms-uji-mqtt
+    volumes: !override
+      - ./.uji-local/mqtt:/mosquitto/secrets:ro
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    ports: !override
+      - "127.0.0.1:11883:1883"
+    networks: !override
+      bms-network:
+        aliases: [bms-mqtt]
+
+  backend:
+    image: bms-uji-backend:local
+    container_name: bms-uji-backend
+    env_file: !override
+      - ./.uji-local/backend.env.test
+    environment:
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
+      SESSION_IDLE_WARNING_SECONDS: ${SESSION_IDLE_WARNING_SECONDS:-60}
+    volumes:
+      - ./.uji-local/tls/ca.crt:/uji-tls/ca.crt:ro
+    networks: !override
+      - bms-network
+    depends_on:
+      postgres-uji:
+        condition: service_healthy
+
+  backend-migrate:
+    image: bms-uji-migrator:local
+    env_file: !override
+      - ./.uji-local/backend.env.test
+    networks: !override
+      - bms-network
+
+  frontend:
+    image: bms-uji-frontend:local
+    container_name: bms-uji-frontend
+    build:
+      args:
+        # WAJIB: compose utama menanam URL WebSocket produksi; ditimpa ke backend lokal.
+        NEXT_PUBLIC_WS_URL: ws://localhost:4000/ws
+    env_file: !override
+      - ./.uji-local/frontend.env.test
+
+networks:
+  bms-network: !override
+    name: bms-uji-network
+  master-db-network: !override
+    name: bms-uji-unused
+
+volumes:
+  pg-uji:
