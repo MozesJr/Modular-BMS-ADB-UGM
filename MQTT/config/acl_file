@@ -1,11 +1,15 @@
-# MQTT/config/acl_file — ACL berbasis PERAN. Selain yang tertulis di bawah = DITOLAK (default deny).
-# (Per-device: lihat acl_file.per-device.example — belum diaktifkan, butuh provisioning kredensial per unit di firmware.)
+# MQTT/config/acl_file — selain yang tertulis di bawah = DITOLAK (default deny).
 
-# Perangkat (ESP32): hanya boleh MENERBITKAN data dan status. Tidak boleh membaca apa pun.
+# Perangkat: satu akun per device, username = device_id (= Device.serialNumber).
+# %u = username klien, jadi tiap device hanya boleh menerbitkan ke topik datanya sendiri.
+pattern write bms/%u/data
+
+# Backend: hanya boleh MEMBACA data. Tidak boleh menerbitkan.
+user backend_service
+topic read bms/+/data
+
+# TRANSISI — akun perangkat bersama yang lama. Hanya berlaku selama user "esp32_device" masih ada di
+# password_file. Setelah semua device memakai akun sendiri, hapus user itu (lihat MQTT/README.md §Rotasi),
+# lalu hapus blok ini.
 user esp32_device
 topic write bms/+/data
-topic write bms/+/status
-
-# Backend: hanya boleh MEMBACA semua topik bms/. Tidak boleh menerbitkan.
-user backend_service
-topic read bms/#

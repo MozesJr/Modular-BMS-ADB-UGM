@@ -50,11 +50,23 @@ except ImportError:
 
 # ------------------------------------------------------------------ config
 
-BROKER = os.environ.get("MQTT_BROKER_HOST", "72.61.208.150")
+# Wajib diisi lewat environment (lihat publisher.env.example). Sengaja tanpa nilai default:
+# repo ini publik, jadi alamat broker dan kredensial tidak boleh ada di kode.
+def _require_env(*names: str) -> List[str]:
+    values = [os.environ.get(n, "").strip() for n in names]
+    missing = [n for n, v in zip(names, values) if not v]
+    if missing:
+        sys.exit(
+            f"Environment wajib belum diisi: {', '.join(missing)}. "
+            "Publisher berhenti. Lihat IoT/publisher.env.example."
+        )
+    return values
+
+
+BROKER, USERNAME, PASSWORD, DEVICE_ID = _require_env(
+    "MQTT_BROKER_HOST", "MQTT_USERNAME", "MQTT_PASSWORD", "DEVICE_ID"
+)
 PORT = int(os.environ.get("MQTT_BROKER_PORT", "1883"))
-USERNAME = os.environ.get("MQTT_USERNAME", "esp32_device")
-PASSWORD = os.environ.get("MQTT_PASSWORD", "eo6eCnnnY1K2YrJ1PgDwLH6")
-DEVICE_ID = os.environ.get("DEVICE_ID", "GAMA-BMS-PACK-001")
 INTERVAL = int(
     os.environ.get("PUBLISH_INTERVAL", "10")
 )  # seconds between MQTT publishes
@@ -93,10 +105,6 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 log = logging.getLogger("publisher")
-
-if not PASSWORD:
-    sys.exit("MQTT_PASSWORD wajib diisi lewat environment")
-
 
 # ------------------------------------------------------------------ helpers
 
