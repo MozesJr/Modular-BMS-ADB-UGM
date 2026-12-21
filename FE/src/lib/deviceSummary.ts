@@ -5,7 +5,7 @@ import type { Device } from "@/types/device";
 import { getFreshness, resolveLastSeenMs, hasNeverReportedData, type FreshnessResult } from "@/lib/freshness";
 import { deriveCellStats, resolvePackSoc } from "@/lib/packMetrics";
 import { computeHealthScore, type HealthBreakdown } from "@/lib/healthScore";
-import { evaluateSnapshot, type Alarm } from "@/lib/alertRules";
+import { evaluateSnapshot, evaluateVoltageWarnings, type Alarm } from "@/lib/alertRules";
 
 export type DeviceSummary = {
   freshness: FreshnessResult & { status: ReturnType<typeof getFreshness>["status"] };
@@ -19,6 +19,8 @@ export type DeviceSummary = {
   // Alarm nyata (bukan pseudo-alarm "offline") — dipakai KPI/badge supaya offline tidak
   // ikut terhitung sebagai "alarm aktif".
   realAlarms: Alarm[];
+  // Peringatan kuning; tidak termasuk alarms/realAlarms.
+  voltageWarnings: Alarm[];
   soc: number | null;
   // Asal angka `soc`: "bms" bila SEMUA pack punya SoC BMS; "estimate" bila hanya estimasi voltage; "mixed" bila campuran.
   socSource: "bms" | "estimate" | "mixed" | null;
@@ -38,14 +40,15 @@ export function deviceSummary(device: Device, nowMs: number): DeviceSummary {
     cells: p.cells.map((c) => ({ index: c.index, voltage: c.voltage })),
   }));
   const health = computeHealthScore(snaps, freshness.status);
-  const alarms = evaluateSnapshot(snaps, freshness.status);
+  const alarms = evaluateSnapshot(snaps, freshness.status, device.batteryType);
+  const voltageWarnings = evaluateVoltageWarnings(snaps, freshness.status, device.batteryType);
   const realAlarms = alarms.filter((a) => a.rule !== "offline");
 
   // SoC device = rata-rata SoC per pack; per pack pakai SoC BMS bila ada, selain itu estimasi voltage (perilaku lama).
   const resolved = packs
     .map((p) => {
       const s = deriveCellStats(p.cells);
-      return resolvePackSoc(p.soc, s.packVoltage, s.count);
+      return resolvePackSoc(p.soc, s.packVoltage, s.count, device.batteryType);
     })
     .filter((r) => r.primary != null);
   const soc = resolved.length ? resolved.reduce((a, r) => a + (r.primary as number), 0) / resolved.length : null;
@@ -62,5 +65,5 @@ export function deviceSummary(device: Device, nowMs: number): DeviceSummary {
     return d != null && d > mx ? d : mx;
   }, 0);
 
-  return { freshness, lastSeenMs, neverReported, packs, snaps, health, alarms, realAlarms, soc, socSource, totalPower, cellCount, worstDelta };
+  return { freshness, lastSeenMs, neverReported, packs, snaps, health, alarms, realAlarms, voltageWarnings, soc, socSource, totalPower, cellCount, worstDelta };
 }

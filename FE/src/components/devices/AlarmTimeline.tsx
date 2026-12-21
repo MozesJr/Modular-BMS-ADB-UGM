@@ -15,11 +15,13 @@ function fmtTime(iso: string): string {
 export default function AlarmTimeline({
   activeAlarms,
   episodes,
+  warnings = [],
 }: {
   activeAlarms: Alarm[];
+  warnings?: Alarm[];
   episodes: AlarmEpisode[];
 }) {
-  const hasAny = activeAlarms.length > 0 || episodes.length > 0;
+  const hasAny = activeAlarms.length > 0 || warnings.length > 0 || episodes.length > 0;
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:p-6 shadow-sm">
@@ -55,6 +57,25 @@ export default function AlarmTimeline({
                     <div>
                       <span className="font-semibold">{ALARM_LABELS[a.rule]}</span>
                       <span className="text-gray-600 dark:text-gray-300"> — {a.message}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Peringatan tegangan (kuning): bukan alarm, tidak dihitung di badge */}
+          {warnings.length > 0 && (
+            <div className="space-y-2">
+              <h5 className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Peringatan tegangan</h5>
+              {warnings.map((w) => {
+                const s = sevClasses(w.severity);
+                return (
+                  <div key={w.id} className={`flex items-start gap-2.5 rounded-lg px-3 py-2 text-sm ${s.badge}`}>
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${s.dot}`} />
+                    <div>
+                      <span className="font-semibold">{ALARM_LABELS[w.rule]}</span>
+                      <span className="text-gray-600 dark:text-gray-300"> — {w.message}</span>
                     </div>
                   </div>
                 );

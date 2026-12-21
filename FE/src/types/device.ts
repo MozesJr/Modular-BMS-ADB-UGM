@@ -34,6 +34,22 @@ export type Collaborator = {
   };
 };
 
+export type BatteryType = {
+  id: string;
+  code: string;
+  name: string;
+  chemistry: string;
+  cellMinV: number;
+  cellNominalV: number;
+  cellMaxV: number;
+  cellWarnLowV: number | null;
+  cellWarnHighV: number | null;
+  socCurve: [number, number][] | null;
+  isSystem: boolean;
+  // Hanya dikirim ke admin oleh GET /battery-types.
+  deviceCount?: number;
+};
+
 export type Device = {
   id: string;
   // ID/lisensi fisik perangkat, sama dengan device_id di topik MQTT ("bms/{serialNumber}/data").
@@ -46,6 +62,9 @@ export type Device = {
   // Waktu server terakhir menerima paket MQTT (sumber freshness). Null bila belum pernah.
   lastSeen: string | null;
   createdAt: string;
+  // null = belum diatur (FE memakai fallback LiFePO4). Tidak dibawa event WS, dipertahankan oleh applyRealtimeUpdate.
+  batteryType?: BatteryType | null;
+  ratedCapacityAh?: number | null;
   packs: Pack[];
   collaborators: Collaborator[];
   owner: {

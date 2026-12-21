@@ -2,6 +2,7 @@ import Swal from "sweetalert2";
 
 const baseConfig = {
   customClass: {
+    container: "!z-[100000]", // di atas <Modal> (z-99999)
     popup: "rounded-2xl",
     confirmButton:
       "!bg-brand-500 !text-white !rounded-lg !px-5 !py-2.5 !text-sm !font-medium hover:!bg-brand-600 focus:!ring-0 focus:!shadow-none",

@@ -2,10 +2,10 @@
 // Threshold ini juga dipakai Cell Balance chart (warn ±20 mV, critical ±50 mV).
 import { deriveCellStats, type CellReading } from "@/lib/packMetrics";
 import type { Freshness } from "@/lib/freshness";
+import { cellVoltageStatus, resolveBattery, type BatteryProfile } from "@/lib/battery-thresholds";
 
 export const ALERT_THRESHOLDS = {
-  cellOverVoltage: 3.65, // V — OV kritis bila cell > nilai ini
-  cellUnderVoltage: 2.5, // V — UV kritis bila cell < nilai ini
+  // Ambang tegangan cell TIDAK di sini: ikut tipe baterai device (lib/battery-thresholds.ts).
   tempHigh: 45, // °C — suhu kritis bila > nilai ini
   imbalanceWarnMv: 20, // mV — delta cell warning
   imbalanceCriticalMv: 50, // mV — delta cell critical
@@ -22,7 +22,10 @@ export type AlarmRule =
   | "under_voltage"
   | "over_temperature"
   | "imbalance"
-  | "offline";
+  | "offline"
+  // Peringatan tegangan (kuning): BUKAN alarm — tidak masuk badge/health score (lihat evaluateVoltageWarnings).
+  | "high_voltage_warning"
+  | "low_voltage_warning";
 
 export type Alarm = {
   id: string;
@@ -41,6 +44,8 @@ export const ALARM_LABELS: Record<AlarmRule, string> = {
   over_temperature: "Suhu tinggi",
   imbalance: "Imbalance cell",
   offline: "Offline",
+  high_voltage_warning: "Tegangan mendekati batas atas",
+  low_voltage_warning: "Tegangan mendekati batas bawah",
 };
 
 type PackSnapshot = {
@@ -50,8 +55,9 @@ type PackSnapshot = {
 };
 
 // Evaluasi alarm AKTIF dari snapshot live (kartu status + badge jumlah alarm di header).
-export function evaluateSnapshot(packs: PackSnapshot[], freshness: Freshness): Alarm[] {
+export function evaluateSnapshot(packs: PackSnapshot[], freshness: Freshness, battery?: BatteryProfile | null): Alarm[] {
   const alarms: Alarm[] = [];
+  const profile = resolveBattery(battery);
 
   if (freshness === "offline") {
     alarms.push({
@@ -68,23 +74,23 @@ export function evaluateSnapshot(packs: PackSnapshot[], freshness: Freshness): A
     const stats = deriveCellStats(pack.cells);
 
     for (const cell of stats.sortedCells) {
-      if (cell.voltage > ALERT_THRESHOLDS.cellOverVoltage) {
+      if (cell.voltage > profile.cellMaxV) {
         alarms.push({
           id: `ov-${pack.index}-${cell.index}`,
           rule: "over_voltage",
           severity: "critical",
-          message: `Pack #${pack.index} Cell ${cell.index}: ${cell.voltage.toFixed(3)} V > ${ALERT_THRESHOLDS.cellOverVoltage} V`,
+          message: `Pack #${pack.index} Cell ${cell.index}: ${cell.voltage.toFixed(3)} V > ${profile.cellMaxV} V`,
           packIndex: pack.index,
           cellIndex: cell.index,
           value: cell.voltage,
         });
       }
-      if (cell.voltage < ALERT_THRESHOLDS.cellUnderVoltage) {
+      if (cell.voltage < profile.cellMinV) {
         alarms.push({
           id: `uv-${pack.index}-${cell.index}`,
           rule: "under_voltage",
           severity: "critical",
-          message: `Pack #${pack.index} Cell ${cell.index}: ${cell.voltage.toFixed(3)} V < ${ALERT_THRESHOLDS.cellUnderVoltage} V`,
+          message: `Pack #${pack.index} Cell ${cell.index}: ${cell.voltage.toFixed(3)} V < ${profile.cellMinV} V`,
           packIndex: pack.index,
           cellIndex: cell.index,
           value: cell.voltage,
@@ -127,6 +133,41 @@ export function evaluateSnapshot(packs: PackSnapshot[], freshness: Freshness): A
   return alarms;
 }
 
+// Peringatan tegangan aktif (di dalam batas kritis tetapi melewati batas warn). Sengaja terpisah dari
+// evaluateSnapshot supaya tidak terhitung sebagai "alarm aktif". Satu entri per pack per arah.
+export function evaluateVoltageWarnings(packs: PackSnapshot[], freshness: Freshness, battery?: BatteryProfile | null): Alarm[] {
+  if (freshness === "offline") return [];
+  const profile = resolveBattery(battery);
+  const warnings: Alarm[] = [];
+  for (const pack of packs) {
+    const high = pack.cells.filter((c) => cellVoltageStatus(c.voltage, profile) === "warn-high").map((c) => c.voltage);
+    const low = pack.cells.filter((c) => cellVoltageStatus(c.voltage, profile) === "warn-low").map((c) => c.voltage);
+    if (high.length) {
+      const peak = Math.max(...high);
+      warnings.push({
+        id: `vwh-${pack.index}`,
+        rule: "high_voltage_warning",
+        severity: "warning",
+        message: `Pack #${pack.index}: ${high.length} cell di atas ${profile.cellWarnHighV} V (tertinggi ${peak.toFixed(3)} V)`,
+        packIndex: pack.index,
+        value: peak,
+      });
+    }
+    if (low.length) {
+      const bottom = Math.min(...low);
+      warnings.push({
+        id: `vwl-${pack.index}`,
+        rule: "low_voltage_warning",
+        severity: "warning",
+        message: `Pack #${pack.index}: ${low.length} cell di bawah ${profile.cellWarnLowV} V (terendah ${bottom.toFixed(3)} V)`,
+        packIndex: pack.index,
+        value: bottom,
+      });
+    }
+  }
+  return warnings;
+}
+
 // --- Timeline dari bucket history ---
 export type HistoryPointForAlarm = {
   t: string;
@@ -148,8 +189,11 @@ export type AlarmEpisode = {
 // Evaluasi bucket → gabung bucket berurutan yang melanggar rule sama jadi satu "episode".
 export function evaluateHistoryEpisodes(
   packs: { index: number; buckets: HistoryPointForAlarm[] }[],
+  battery?: BatteryProfile | null,
 ): AlarmEpisode[] {
   const episodes: AlarmEpisode[] = [];
+  // Ambang tipe baterai device SAAT INI, juga untuk data lama (disengaja: tipe tidak disimpan per sampel).
+  const profile = resolveBattery(battery);
 
   for (const pack of packs) {
     // rule -> episode aktif yang sedang dibangun
@@ -162,9 +206,9 @@ export function evaluateHistoryEpisodes(
 
     for (const b of pack.buckets) {
       const violations: { rule: AlarmRule; severity: AlarmSeverity; value: number }[] = [];
-      if (b.cellMax != null && b.cellMax > ALERT_THRESHOLDS.cellOverVoltage)
+      if (b.cellMax != null && b.cellMax > profile.cellMaxV)
         violations.push({ rule: "over_voltage", severity: "critical", value: b.cellMax });
-      if (b.cellMin != null && b.cellMin < ALERT_THRESHOLDS.cellUnderVoltage)
+      if (b.cellMin != null && b.cellMin < profile.cellMinV)
         violations.push({ rule: "under_voltage", severity: "critical", value: b.cellMin });
       if (b.tempAvg != null && b.tempAvg > ALERT_THRESHOLDS.tempHigh)
         violations.push({ rule: "over_temperature", severity: "critical", value: b.tempAvg });

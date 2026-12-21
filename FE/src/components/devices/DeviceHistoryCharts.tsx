@@ -5,11 +5,11 @@ import type { ApexOptions } from "apexcharts";
 import flatpickr from "flatpickr";
 import "flatpickr/dist/flatpickr.min.css";
 import { api, ApiError } from "@/lib/api";
-import type { DeviceHistory, HistoryBucket } from "@/types/device";
+import type { BatteryType, DeviceHistory, HistoryBucket } from "@/types/device";
+import { resolveBattery, type BatteryProfile } from "@/lib/battery-thresholds";
 import { CalenderIcon } from "../../icons";
 import { prepareSeries, insertGaps, autoRange, type Point } from "@/lib/telemetry";
 import { deriveCellStats } from "@/lib/packMetrics";
-import { ALERT_THRESHOLDS } from "@/lib/alertRules";
 
 const ReactApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -19,15 +19,16 @@ const RANGE_TABS = [
   { label: "7 Hari", hours: 24 * 7 },
 ];
 
-const OV = ALERT_THRESHOLDS.cellOverVoltage; // 3.65
-const UV = ALERT_THRESHOLDS.cellUnderVoltage; // 2.50
-
-const voltageAnnotations: ApexOptions["annotations"] = {
-  yaxis: [
-    { y: UV, borderColor: "#f04438", strokeDashArray: 4, label: { text: `UV ${UV}V`, style: { color: "#fff", background: "#f04438", fontSize: "10px" } } },
-    { y: OV, borderColor: "#f79009", strokeDashArray: 4, label: { text: `OV ${OV}V`, style: { color: "#fff", background: "#f79009", fontSize: "10px" } } },
-  ],
-};
+// Garis OV/UV memakai tipe baterai device SAAT INI, termasuk untuk data lama. Ini disengaja: tipe tidak disimpan
+// per sampel, dan mengganti tipe berarti mengoreksi konfigurasi yang sebelumnya salah.
+function voltageAnnotations({ cellMinV: uv, cellMaxV: ov }: BatteryProfile): ApexOptions["annotations"] {
+  return {
+    yaxis: [
+      { y: uv, borderColor: "#f04438", strokeDashArray: 4, label: { text: `UV ${uv}V`, style: { color: "#fff", background: "#f04438", fontSize: "10px" } } },
+      { y: ov, borderColor: "#f79009", strokeDashArray: 4, label: { text: `OV ${ov}V`, style: { color: "#fff", background: "#f79009", fontSize: "10px" } } },
+    ],
+  };
+}
 
 const baseChartOptions: ApexOptions = {
   chart: {
@@ -76,7 +77,8 @@ function lineFrom(buckets: HistoryBucket[], key: keyof HistoryBucket, gapMs: num
   );
 }
 
-export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) {
+export default function DeviceHistoryCharts({ deviceId, batteryType }: { deviceId: string; batteryType?: BatteryType | null }) {
+  const battery = resolveBattery(batteryType);
   const [history, setHistory] = useState<DeviceHistory | null>(null);
   const [hours, setHours] = useState(24);
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
@@ -167,7 +169,7 @@ export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) 
 
   // Auto-zoom Y voltage di sekitar data (min & max cell).
   const allVoltages = buckets.flatMap((b) => [b.cellMin, b.cellMax].filter((v): v is number => v != null));
-  const voltageRange = autoRange(allVoltages, { step: 0.05, padding: 0.08, fallbackMin: 3.0, fallbackMax: 3.7 });
+  const voltageRange = autoRange(allVoltages, { step: 0.05, padding: 0.08, fallbackMin: battery.cellWarnLowV ?? battery.cellMinV, fallbackMax: battery.cellMaxV });
 
   const band = buildBand(buckets, gapMs);
   const avgLine = lineFrom(buckets, "cellAvg", gapMs);
@@ -215,7 +217,7 @@ export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) 
     fill: { opacity: [0.24, 1, 1] },
     stroke: { curve: "straight", width: [0, 2, 2] },
     forecastDataPoints: { count: 0 },
-    annotations: voltageAnnotations,
+    annotations: voltageAnnotations(battery),
     yaxis: [
       { seriesName: "Rentang cell (min–max)", min: voltageRange.min, max: voltageRange.max, labels: { formatter: (v: number) => `${v.toFixed(3)}V` }, title: { text: "Voltage (V)" } },
       { seriesName: "Rata-rata cell", show: false, min: voltageRange.min, max: voltageRange.max },
@@ -226,7 +228,7 @@ export default function DeviceHistoryCharts({ deviceId }: { deviceId: string }) 
   const perCellOptions: ApexOptions = {
     ...baseChartOptions,
     yaxis: { min: voltageRange.min, max: voltageRange.max, labels: { formatter: (v: number) => `${v.toFixed(3)}V` } },
-    annotations: voltageAnnotations,
+    annotations: voltageAnnotations(battery),
   };
 
   return (
