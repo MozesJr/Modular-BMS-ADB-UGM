@@ -159,7 +159,7 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
   }));
   const activeAlarms = evaluateSnapshot(packSnaps, freshness.status, device?.batteryType);
   const voltageWarnings = evaluateVoltageWarnings(packSnaps, freshness.status, device?.batteryType);
-  const health = computeHealthScore(packSnaps, freshness.status);
+  const health = computeHealthScore(packSnaps, freshness.status, device?.batteryType);
   const alarmEpisodes = evaluateHistoryEpisodes(
     (alarmHistory?.packs ?? []).map((p) => ({
       index: p.index,

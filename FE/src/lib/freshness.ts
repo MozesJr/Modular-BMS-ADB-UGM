@@ -63,6 +63,11 @@ export function hasNeverReportedData(device: LastSeenSource): boolean {
   return device.lastSeen == null && device.packs.length === 0;
 }
 
+// Keterangan bagi user bahwa angka yang tampil bukan data terkini. Null saat live.
+export function staleNotice(status: Freshness): "Offline" | "Data basi" | null {
+  return status === "offline" ? "Offline" : status === "stale" ? "Data basi" : null;
+}
+
 // Label & warna semantik konsisten untuk tiap status.
 export const FRESHNESS_META: Record<
   Freshness,

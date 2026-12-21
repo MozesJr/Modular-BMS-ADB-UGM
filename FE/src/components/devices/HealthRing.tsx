@@ -5,6 +5,8 @@ import { healthColor, healthFormula, type HealthBreakdown } from "@/lib/healthSc
 export default function HealthRing({ breakdown, size = 56 }: { breakdown: HealthBreakdown; size?: number }) {
   const { score } = breakdown;
   const color = healthColor(score);
+  // Sub-skor freshness 0 = offline, 50 = stale.
+  const notice = breakdown.freshness === 0 ? "Offline" : breakdown.freshness === 50 ? "Data basi" : null;
   const r = 20;
   const c = 2 * Math.PI * r;
   const dash = (score / 100) * c;
@@ -32,6 +34,7 @@ export default function HealthRing({ breakdown, size = 56 }: { breakdown: Health
       <div className="leading-tight">
         <div className="text-[10px] uppercase tracking-wide text-gray-400">Health</div>
         <div className={`text-xs font-semibold ${color.text}`}>{color.label}</div>
+        {notice && <div className="text-[10px] font-semibold text-gray-500 dark:text-gray-400">{notice}</div>}
       </div>
     </div>
   );

@@ -39,7 +39,7 @@ export function deviceSummary(device: Device, nowMs: number): DeviceSummary {
     temperature: p.temperature,
     cells: p.cells.map((c) => ({ index: c.index, voltage: c.voltage })),
   }));
-  const health = computeHealthScore(snaps, freshness.status);
+  const health = computeHealthScore(snaps, freshness.status, device.batteryType);
   const alarms = evaluateSnapshot(snaps, freshness.status, device.batteryType);
   const voltageWarnings = evaluateVoltageWarnings(snaps, freshness.status, device.batteryType);
   const realAlarms = alarms.filter((a) => a.rule !== "offline");
