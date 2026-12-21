@@ -58,6 +58,8 @@ sudo MQTT/scripts/init-passwd.sh          # user: esp32_device, backend_service 
 `sudo` membuat file milik uid 1883 mode 0600 (tanpa `sudo` → 0644 + peringatan *world readable*, tetap berfungsi).
 Isi password `backend_service` ke `BE/.env.production` (`MQTT_USERNAME=backend_service`, `MQTT_PASSWORD=…`).
 
+> **Sudah usang untuk akun perangkat:** sekarang satu akun per device. Ikuti `MQTT/README.md` §Rotasi.
+
 ### 3.3 Yang berubah untuk perangkat (firmware/simulator) — cek SEBELUM peralihan
 - [ ] Perangkat memakai user **`esp32_device`** (BUKAN `backend_service`: user itu kini read-only). `IoT/bms_publisher.py` membaca kredensial dari env.
 - [ ] Publish hanya ke `bms/{id}/data` dan `bms/{id}/status`; topik lain ditolak.

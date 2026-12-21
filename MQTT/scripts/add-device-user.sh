@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Menambah/mengganti user MQTT untuk SATU device (tahap "user per device", BELUM diaktifkan secara default).
+# Menambah/mengganti user MQTT untuk SATU device.
 #
 #   MQTT/scripts/add-device-user.sh <device_id>              # password dari env MQTT_PASSWORD_<ID> atau prompt
 #   MQTT/scripts/add-device-user.sh <device_id> --generate   # buat password acak, simpan ke MQTT/provisioning/<id>.credentials (0600)
 #
-# device_id = Device.serialNumber = username MQTT. Agar user ini berguna, ACL harus memakai pola %u
-# (lihat config/acl_file.per-device.example). Password acak TIDAK dicetak ke layar; file kredensialnya
-# untuk dimasukkan ke firmware (NVS) lalu dihapus.
+# device_id = Device.serialNumber = username MQTT (ACL: pattern write bms/%u/data). Password acak TIDAK dicetak ke layar; file kredensialnya
+# untuk dimasukkan ke device lalu dihapus.
 # Setelah menambah user, muat ulang broker:  docker compose kill -s SIGHUP mosquitto
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"

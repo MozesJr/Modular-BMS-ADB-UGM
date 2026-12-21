@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Membuat MQTT/secrets/password_file (hash PBKDF2-SHA512) tanpa menuliskan password ke repo.
 #
-#   MQTT/scripts/init-passwd.sh                      # user default: esp32_device backend_service
+#   MQTT/scripts/init-passwd.sh                      # user default: backend_service (akun device dibuat dengan add-device-user.sh)
 #   MQTT/scripts/init-passwd.sh user1 user2 ...      # user lain
 #
 # Password diambil dari env MQTT_PASSWORD_<USER> (mis. MQTT_PASSWORD_ESP32_DEVICE) bila ada, jika tidak
@@ -12,7 +12,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 require_docker
 
 users=("$@")
-[ ${#users[@]} -gt 0 ] || users=(esp32_device backend_service)
+[ ${#users[@]} -gt 0 ] || users=(backend_service)
 
 if [ -e "$PASSWD_FILE" ] && [ "${FORCE:-0}" != 1 ]; then
   echo "$PASSWD_FILE sudah ada. Jalankan FORCE=1 $0 untuk membuat ulang (semua user harus diisi ulang)." >&2

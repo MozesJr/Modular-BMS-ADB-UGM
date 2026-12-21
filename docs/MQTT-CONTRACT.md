@@ -144,17 +144,15 @@ Detail operasional: [`MQTT/README.md`](../MQTT/README.md). Ringkasan yang mempen
 
 | Aspek | Aturan |
 |---|---|
-| Akses | Wajib username+password (`allow_anonymous false`). Akun perangkat bersama: `esp32_device`. |
-| ACL (peran) | `esp32_device`: **hanya menulis** `bms/+/data` dan `bms/+/status`, tidak boleh membaca. `backend_service`: hanya membaca `bms/#`. Selain itu ditolak. |
+| Akses | Wajib username+password (`allow_anonymous false`). Satu akun per device, username = `device_id`. |
+| ACL | device: **hanya menulis** `bms/<device_id>/data` miliknya, tidak boleh membaca. `backend_service`: hanya membaca `bms/+/data`. Selain itu ditolak. Akun bersama lama `esp32_device` berlaku sementara sampai dihapus (`MQTT/README.md` §Rotasi). |
 | Client-id | **Wajib tidak kosong** (klien MQTT v5 tanpa `-i` mengirim id kosong dan ditolak). |
 | Keepalive | **≤ 300 detik** (MQTT 3.1.1 dengan nilai lebih besar ditolak). Umum 15–60 dtk. |
 | Ukuran pesan | ≤ 65.536 byte (broker membuang yang lebih besar; sama dengan batas backend). |
 | Jaringan | Broker hanya di network internal Docker secara default. **Keputusan proyek:** ESP32 memakai **port publik 1883 + ACL, sementara** (override `MQTT/docker-compose.public.yml`), **tanpa TLS** (kredensial dan payload cleartext). Cloudflare Tunnel tidak bisa untuk ESP32. |
 | Auto-provision | Dibatasi backend (`PROVISION_MAX_PER_HOUR`, lihat §4). |
 
-**Tahap berikutnya (belum aktif):** user per device (`username = device_id`) dengan ACL `pattern write bms/%u/...`
-(`MQTT/config/acl_file.per-device.example`, `MQTT/scripts/add-device-user.sh`) — butuh provisioning kredensial unik per unit
-di firmware (NVS); lalu TLS 8883 dengan domain DNS-only dan `WiFiClientSecure`.
+**Tahap berikutnya (belum aktif):** TLS 8883 dengan domain DNS-only. Topik `status` (§6) perlu baris ACL tambahan saat diaktifkan.
 
 ## 6. Rencana perubahan kontrak (belum aktif)
 
