@@ -71,7 +71,8 @@ jobs:
           cache: npm
           cache-dependency-path: FE/package-lock.json
       - run: npm ci --legacy-peer-deps
-      - run: npx tsc --noEmit
+      # next-env.d.ts di-gitignore: `typecheck` menjalankan next typegen dulu supaya tipe gambar/SVG tersedia.
+      - run: npm run typecheck
       - run: npm test
       # ESLint FE belum dijadikan gerbang: ada utang lint pra-ada (react-hooks/set-state-in-effect dll).
       - run: npm run build

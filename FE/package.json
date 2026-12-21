@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "gen:api": "openapi-typescript ../docs/openapi.json -o src/types/api-v1.d.ts"
   },
