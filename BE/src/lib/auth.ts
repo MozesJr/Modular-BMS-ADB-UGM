@@ -1,6 +1,7 @@
 import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { verifyCredentials } from "@/lib/credentials";
+import { prisma } from "@/lib/prisma";
 import { evaluateJwtIdle, idleConfig, idleDeadlineSec, remainingIdleSec } from "@/lib/session-idle";
 import { extendSessionIdle } from "@/lib/ws-hub";
 
@@ -33,7 +34,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    jwt({ token, user, trigger }) {
+    async jwt({ token, user, trigger }) {
       const nowSec = Math.floor(Date.now() / 1000);
       const { timeoutSec } = idleConfig();
       if (user) {
@@ -55,6 +56,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.ida = decision.deadlineSec;
         // Koneksi /ws milik SESI ini ikut diperpanjang supaya user aktif tidak terputus (sesi lain tidak ikut).
         if (token.id && token.sid) extendSessionIdle(token.id, token.sid, decision.deadlineSec * 1000);
+      }
+      // update() juga memuat ulang nama dari DB (bukan dari kiriman klien), supaya perubahan profil langsung tampil.
+      // Gagal baca DB tidak boleh memutus sesi: nama lama dipertahankan.
+      if (trigger === "update" && token.id) {
+        const row = await prisma.user.findUnique({ where: { id: token.id }, select: { name: true } }).catch(() => null);
+        if (row) token.name = row.name;
       }
       return token;
     },

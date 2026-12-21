@@ -18,6 +18,7 @@ export default function ResetPasswordForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [tokenRejected, setTokenRejected] = useState(false);
   const [success, setSuccess] = useState(false);
 
   if (!token) {
@@ -68,6 +69,7 @@ export default function ResetPasswordForm() {
 
     if (!res.ok) {
       setError(errorMessage(data, "Gagal reset password. Coba lagi."));
+      setTokenRejected(data?.error?.code === "INVALID_RESET_TOKEN");
       return;
     }
 
@@ -98,6 +100,11 @@ export default function ResetPasswordForm() {
                 {error && (
                   <div className="rounded-lg bg-error-50 px-4 py-3 text-sm text-error-600 dark:bg-error-500/10 dark:text-error-400">
                     {error}
+                    {tokenRejected && (
+                      <Link href="/forgot-password" className="mt-1 block font-medium underline">
+                        Minta link reset baru
+                      </Link>
+                    )}
                   </div>
                 )}
                 <div>
@@ -136,7 +143,7 @@ export default function ResetPasswordForm() {
                   />
                 </div>
                 <div>
-                  <Button className="w-full" size="sm" disabled={isLoading}>
+                  <Button type="submit" className="w-full" size="sm" disabled={isLoading}>
                     {isLoading ? "Menyimpan..." : "Reset Password"}
                   </Button>
                 </div>

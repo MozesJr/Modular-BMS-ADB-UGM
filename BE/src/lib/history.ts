@@ -40,6 +40,26 @@ const parseTime = (raw: string | undefined, path: string, fallback: Date): Date 
   return d;
 };
 
+// Jendela waktu endpoint riwayat dashboard web: preset (?hours=) atau rentang kustom (?from=&to=).
+// `to` null = tanpa batas atas (preset). `hours` dipakai untuk memilih lebar bucket.
+export function resolveWindow(
+  q: { from?: string; to?: string },
+  presetHours: number,
+  maxHours: number,
+  now: Date,
+): { from: Date; to: Date | null; hours: number } {
+  if (q.from === undefined && q.to === undefined) {
+    return { from: new Date(now.getTime() - presetHours * 3600_000), to: null, hours: presetHours };
+  }
+  if (q.from === undefined || q.to === undefined) throw issue(q.from === undefined ? "from" : "to", "from dan to harus diisi berpasangan");
+  const from = parseTime(q.from, "from", now);
+  const to = parseTime(q.to, "to", now);
+  if (from >= to) throw issue("from", "from harus lebih awal dari to");
+  const hours = (to.getTime() - from.getTime()) / 3600_000;
+  if (hours > maxHours) throw issue("to", `Rentang maksimal ${maxHours / 24} hari`);
+  return { from, to, hours };
+}
+
 const cursorSchema = z.object({ t: z.iso.datetime(), p: z.number().int(), c: z.number().int().nullable() });
 
 export function resolveHistoryParams(

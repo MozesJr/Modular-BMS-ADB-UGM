@@ -317,7 +317,7 @@ const AppSidebar: React.FC = () => {
 
   return (
     <aside
-      className={`dark fixed flex flex-col top-0 px-5 left-0 bg-gray-900 border-gray-800 text-gray-300 h-screen overflow-y-auto no-scrollbar transition-all duration-300 ease-in-out z-50 border-r
+      className={`dark fixed flex flex-col top-0 px-5 pt-16 lg:pt-0 left-0 bg-gray-900 border-gray-800 text-gray-300 h-screen overflow-y-auto no-scrollbar transition-all duration-300 ease-in-out z-50 border-r
         ${
           isExpanded || isMobileOpen
             ? "w-[290px]"
@@ -331,7 +331,7 @@ const AppSidebar: React.FC = () => {
       onMouseLeave={() => setIsHovered(false)}
     >
       <div
-        className={`py-8 flex ${
+        className={`py-4 lg:py-8 flex ${
           !isExpanded && !isHovered ? "lg:justify-center" : "justify-start"
         }`}
       >
@@ -358,11 +358,12 @@ const AppSidebar: React.FC = () => {
               </span>
             </div>
           ) : (
+            /* Sidebar selalu gelap, jadi pakai logo putih */
             <Image
-              src="/images/logo/LogoGamaBMS1.png"
+              src="/images/logo/LogoGamaBMSWhite1.png"
               alt="Logo"
-              width={32}
-              height={32}
+              width={48}
+              height={48}
             />
           )}
         </Link>

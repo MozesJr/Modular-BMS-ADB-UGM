@@ -1,12 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { encodeCursor } from "./cursor";
-import { assertPointBudget, cellAggToSeries, mergeCellAgg, mergePackAgg, packAggToSeries, packRawToSeries, resolveHistoryParams, MAX_POINTS } from "./history";
+import { assertPointBudget, cellAggToSeries, mergeCellAgg, mergePackAgg, packAggToSeries, packRawToSeries, resolveHistoryParams, resolveWindow, MAX_POINTS } from "./history";
 
 const now = new Date("2026-09-21T12:00:00.000Z");
 const base = { bucket: "5m" as const };
 const code = (fn: () => unknown) => {
   try { fn(); return null; } catch (e) { return (e as { code?: string; details?: { path: string; message: string }[] }); }
 };
+
+describe("resolveWindow", () => {
+  it("tanpa from/to memakai preset tanpa batas atas", () => {
+    expect(resolveWindow({}, 6, 720, now)).toEqual({ from: new Date("2026-09-21T06:00:00.000Z"), to: null, hours: 6 });
+  });
+  it("rentang kustom mengembalikan from, to, dan lamanya", () => {
+    const w = resolveWindow({ from: "2026-09-18T00:00:00Z", to: "2026-09-20T00:00:00Z" }, 24, 720, now);
+    expect(w).toEqual({ from: new Date("2026-09-18T00:00:00Z"), to: new Date("2026-09-20T00:00:00Z"), hours: 48 });
+  });
+  it("menolak rentang sebelah, terbalik, terlalu panjang, atau bukan tanggal", () => {
+    expect(code(() => resolveWindow({ from: "2026-09-18T00:00:00Z" }, 24, 720, now))?.code).toBe("VALIDATION_ERROR");
+    expect(code(() => resolveWindow({ from: "2026-09-20T00:00:00Z", to: "2026-09-18T00:00:00Z" }, 24, 720, now))?.code).toBe("VALIDATION_ERROR");
+    expect(code(() => resolveWindow({ from: "2026-01-01T00:00:00Z", to: "2026-09-18T00:00:00Z" }, 24, 720, now))?.code).toBe("VALIDATION_ERROR");
+    expect(code(() => resolveWindow({ from: "kemarin", to: "2026-09-18T00:00:00Z" }, 24, 720, now))?.code).toBe("VALIDATION_ERROR");
+  });
+});
 
 describe("resolveHistoryParams", () => {
   it("default: 24 jam terakhir, bucket 5m, metrics pack-level", () => {

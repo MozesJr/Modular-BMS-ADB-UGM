@@ -1,0 +1,7 @@
+{
+  "name": "bms-uji-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Publisher dummy dan screenshot uji black box (lokal).",
+  "dependencies": { "mqtt": "^5.10.1", "playwright": "^1.55.0" }
+}

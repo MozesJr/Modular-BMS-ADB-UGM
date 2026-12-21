@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "gen:api": "openapi-typescript ../docs/openapi.json -o src/types/api-v1.d.ts"
   },
@@ -28,7 +29,7 @@
     "apexcharts": "^4.7.0",
     "autoprefixer": "^10.4.22",
     "flatpickr": "^4.6.13",
-    "next": "^16.3.5",
+    "next": "16.3.5",
     "next-auth": "^5.0.0-beta.32",
     "react": "^19.2.0",
     "react-apexcharts": "^1.8.0",
