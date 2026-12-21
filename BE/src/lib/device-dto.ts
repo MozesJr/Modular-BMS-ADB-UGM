@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import type { DeviceRole } from "@/lib/device-role";
+import { toBatteryTypeDto, type BatteryTypeRow } from "@/lib/battery-type";
 import {
   cellDeltaMv,
   deviceStats,
@@ -44,6 +45,8 @@ interface DeviceRowBase {
   name: string | null;
   verified: boolean;
   owner: { id: string; name: string | null } | null;
+  batteryType: BatteryTypeRow | null;
+  ratedCapacityAh: number | null;
   packs: { receivedAt: Date | null; updatedAt: Date }[];
 }
 
@@ -60,6 +63,8 @@ export function buildBase(device: DeviceRowBase, role: DeviceRole, now: Date) {
     online: isOnline(seen, now, onlineThresholdSec()),
     lastSeenAt: iso(seen),
     packCount: device.packs.length,
+    ratedCapacityAh: device.ratedCapacityAh,
+    ...(device.batteryType ? { batteryType: toBatteryTypeDto(device.batteryType) } : {}),
   };
 }
 

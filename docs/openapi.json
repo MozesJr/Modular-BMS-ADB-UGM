@@ -372,6 +372,14 @@
           "packCount": {
             "type": "integer"
           },
+          "ratedCapacityAh": {
+            "type": "number",
+            "nullable": true,
+            "description": "Kapasitas rancangan (Ah), diisi manual."
+          },
+          "batteryType": {
+            "$ref": "#/components/schemas/BatteryType"
+          },
           "summary": {
             "$ref": "#/components/schemas/DeviceStats"
           }
@@ -385,7 +393,8 @@
           "owner",
           "online",
           "lastSeenAt",
-          "packCount"
+          "packCount",
+          "ratedCapacityAh"
         ]
       },
       "DeviceRole": {
@@ -411,6 +420,69 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "BatteryType": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "LIFEPO4"
+          },
+          "name": {
+            "type": "string"
+          },
+          "chemistry": {
+            "type": "string"
+          },
+          "cellMinV": {
+            "type": "number",
+            "description": "Batas under-voltage per cell (V)."
+          },
+          "cellNominalV": {
+            "type": "number"
+          },
+          "cellMaxV": {
+            "type": "number",
+            "description": "Batas over-voltage per cell (V)."
+          },
+          "cellWarnLowV": {
+            "type": "number",
+            "nullable": true
+          },
+          "cellWarnHighV": {
+            "type": "number",
+            "nullable": true
+          },
+          "socCurve": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "description": "Titik [tegangan cell (V), SoC (%)] menaik; tidak ada bila tipe tanpa kurva."
+          },
+          "isSystem": {
+            "type": "boolean",
+            "description": "Tipe bawaan (tidak bisa dihapus)."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "chemistry",
+          "cellMinV",
+          "cellNominalV",
+          "cellMaxV",
+          "cellWarnLowV",
+          "cellWarnHighV",
+          "isSystem"
         ]
       },
       "DeviceStats": {
@@ -540,6 +612,14 @@
           "packCount": {
             "type": "integer"
           },
+          "ratedCapacityAh": {
+            "type": "number",
+            "nullable": true,
+            "description": "Kapasitas rancangan (Ah), diisi manual."
+          },
+          "batteryType": {
+            "$ref": "#/components/schemas/BatteryType"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -571,6 +651,7 @@
           "online",
           "lastSeenAt",
           "packCount",
+          "ratedCapacityAh",
           "createdAt",
           "summary",
           "packs",
@@ -911,6 +992,17 @@
           "name": {
             "type": "string",
             "maxLength": 100
+          },
+          "batteryTypeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "ratedCapacityAh": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 100000
           }
         },
         "required": [
@@ -924,11 +1016,23 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "batteryTypeId": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Hanya owner/admin. null = belum diatur."
+          },
+          "ratedCapacityAh": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 100000,
+            "description": "Hanya owner/admin."
           }
-        },
-        "required": [
-          "name"
-        ]
+        }
       },
       "CollaboratorList": {
         "type": "object",
@@ -1601,8 +1705,8 @@
         "tags": [
           "Device"
         ],
-        "summary": "Ubah nama device",
-        "description": "Owner atau editor.",
+        "summary": "Ubah device",
+        "description": "`name`: owner atau editor. `batteryTypeId` dan `ratedCapacityAh`: owner, atau admin yang anggota device. Minimal satu field.",
         "operationId": "updateDevice",
         "security": [
           {

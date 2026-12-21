@@ -6,6 +6,8 @@ import { deviceAccessWhere } from "@/lib/device-membership";
 import { invalidateDevice } from "@/lib/ws-hub";
 import { err, parseJson, route } from "@/lib/http";
 import { deviceNameSchema, serialNumberSchema } from "@/contracts/common";
+import { batteryTypeIdField, ratedCapacityField } from "@/contracts/battery-type";
+import { assertBatteryTypeExists, BATTERY_TYPE_SELECT } from "@/lib/battery-type";
 
 // GET: device milik user (owner ATAU collaborator)
 export const GET = route(async () => {
@@ -14,6 +16,7 @@ export const GET = route(async () => {
   const devices = await prisma.device.findMany({
     where: deviceAccessWhere(session.user.id),
     include: {
+      batteryType: { select: BATTERY_TYPE_SELECT },
       packs: {
         orderBy: { index: "asc" },
         include: { cells: { orderBy: { index: "asc" } } },
@@ -28,6 +31,8 @@ export const GET = route(async () => {
 const createDeviceBody = z.object({
   serialNumber: serialNumberSchema,
   name: deviceNameSchema.optional(),
+  batteryTypeId: batteryTypeIdField.optional(),
+  ratedCapacityAh: ratedCapacityField.optional(),
 });
 
 // POST: user daftarin device baru pakai ID/lisensi dari perangkat fisik (serialNumber) —
@@ -36,7 +41,8 @@ const createDeviceBody = z.object({
 // row yang sudah ada itu alih-alih bikin duplikat.
 export const POST = route(async (req) => {
   const session = await requireAuth();
-  const { serialNumber, name } = await parseJson(req, createDeviceBody);
+  const { serialNumber, name, batteryTypeId, ratedCapacityAh } = await parseJson(req, createDeviceBody);
+  await assertBatteryTypeExists(batteryTypeId);
 
   const existing = await prisma.device.findUnique({ where: { serialNumber } });
 
@@ -46,7 +52,7 @@ export const POST = route(async (req) => {
     // Klaim atomik: hanya berhasil bila ownerId MASIH null (dua user tidak bisa mengklaim bersamaan).
     const claim = await prisma.device.updateMany({
       where: { id: existing.id, ownerId: null },
-      data: { ownerId: session.user.id, ...(name ? { name } : {}) },
+      data: { ownerId: session.user.id, batteryTypeId, ratedCapacityAh, ...(name ? { name } : {}) },
     });
     if (claim.count === 0) throw err.conflict("Device ID sudah terdaftar", "DEVICE_ALREADY_CLAIMED");
 
@@ -56,7 +62,7 @@ export const POST = route(async (req) => {
   }
 
   const device = await prisma.device.create({
-    data: { serialNumber, name, ownerId: session.user.id, verified: false },
+    data: { serialNumber, name, ownerId: session.user.id, verified: false, batteryTypeId, ratedCapacityAh },
   });
 
   return NextResponse.json(device, { status: 201 });

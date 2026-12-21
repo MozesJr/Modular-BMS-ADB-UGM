@@ -11,6 +11,7 @@ import { invalidateDevice } from "@/lib/ws-hub";
 import { roleOf } from "@/lib/device-role";
 import { decodeCursor, encodeCursor } from "@/lib/cursor";
 import { jsonWithEtag } from "@/lib/etag";
+import { assertBatteryTypeExists, BATTERY_TYPE_SELECT } from "@/lib/battery-type";
 import { PACK_SELECT, toListItem, type PackRow } from "@/lib/device-dto";
 import { ClaimDeviceRequestSchema, DevicesQuerySchema } from "@/contracts/schemas";
 
@@ -41,6 +42,8 @@ export const GET = route(async (req) => {
       verified: true,
       ownerId: true,
       createdAt: true,
+      ratedCapacityAh: true,
+      batteryType: { select: BATTERY_TYPE_SELECT },
       owner: { select: { id: true, name: true } },
       collaborators: { where: { userId: user.id }, select: { userId: true, role: true } },
       // view=basic tidak perlu cell/telemetri: cukup waktu data untuk online/lastSeenAt.
@@ -65,7 +68,8 @@ export const GET = route(async (req) => {
 export const POST = route(async (req) => {
   const { user } = await requireAuth();
   enforceRateLimit([{ policy: POLICIES.claimUser, id: user.id }]);
-  const { serialNumber, name } = await parseJson(req, ClaimDeviceRequestSchema);
+  const { serialNumber, name, batteryTypeId, ratedCapacityAh } = await parseJson(req, ClaimDeviceRequestSchema);
+  await assertBatteryTypeExists(batteryTypeId);
 
   const existing = await prisma.device.findUnique({ where: { serialNumber }, select: { id: true, ownerId: true } });
   let deviceId: string;
@@ -74,12 +78,12 @@ export const POST = route(async (req) => {
     // Klaim atomik: hanya berhasil bila ownerId MASIH null.
     const claim = await prisma.device.updateMany({
       where: { id: existing.id, ownerId: null },
-      data: { ownerId: user.id, ...(name ? { name } : {}) },
+      data: { ownerId: user.id, batteryTypeId, ratedCapacityAh, ...(name ? { name } : {}) },
     });
     if (claim.count === 0) throw err.conflict("Device ID sudah terdaftar", "DEVICE_ALREADY_CLAIMED");
     deviceId = existing.id;
   } else {
-    const created = await prisma.device.create({ data: { serialNumber, name, ownerId: user.id, verified: false }, select: { id: true } });
+    const created = await prisma.device.create({ data: { serialNumber, name, ownerId: user.id, verified: false, batteryTypeId, ratedCapacityAh }, select: { id: true } });
     deviceId = created.id;
   }
   invalidateDevice(deviceId);

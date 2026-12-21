@@ -167,8 +167,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Ubah nama device
-         * @description Owner atau editor.
+         * Ubah device
+         * @description `name`: owner atau editor. `batteryTypeId` dan `ratedCapacityAh`: owner, atau admin yang anggota device. Minimal satu field.
          */
         patch: operations["updateDevice"];
         trace?: never;
@@ -382,6 +382,9 @@ export interface components {
              */
             lastSeenAt: string | null;
             packCount: number;
+            /** @description Kapasitas rancangan (Ah), diisi manual. */
+            ratedCapacityAh: number | null;
+            batteryType?: components["schemas"]["BatteryType"];
             summary?: components["schemas"]["DeviceStats"];
         };
         /**
@@ -392,6 +395,24 @@ export interface components {
         DeviceOwner: {
             id: string;
             name: string | null;
+        };
+        BatteryType: {
+            id: string;
+            /** @example LIFEPO4 */
+            code: string;
+            name: string;
+            chemistry: string;
+            /** @description Batas under-voltage per cell (V). */
+            cellMinV: number;
+            cellNominalV: number;
+            /** @description Batas over-voltage per cell (V). */
+            cellMaxV: number;
+            cellWarnLowV: number | null;
+            cellWarnHighV: number | null;
+            /** @description Titik [tegangan cell (V), SoC (%)] menaik; tidak ada bila tipe tanpa kurva. */
+            socCurve?: number[][];
+            /** @description Tipe bawaan (tidak bisa dihapus). */
+            isSystem: boolean;
         };
         /** @description Ada bila view=summary. */
         DeviceStats: {
@@ -434,6 +455,9 @@ export interface components {
              */
             lastSeenAt: string | null;
             packCount: number;
+            /** @description Kapasitas rancangan (Ah), diisi manual. */
+            ratedCapacityAh: number | null;
+            batteryType?: components["schemas"]["BatteryType"];
             /**
              * Format: date-time
              * @example 2026-09-21T08:15:00.000Z
@@ -556,9 +580,15 @@ export interface components {
         ClaimDeviceRequest: {
             serialNumber: string;
             name?: string;
+            batteryTypeId?: string;
+            ratedCapacityAh?: number;
         };
         UpdateDeviceRequest: {
-            name: string;
+            name?: string;
+            /** @description Hanya owner/admin. null = belum diatur. */
+            batteryTypeId?: string | null;
+            /** @description Hanya owner/admin. */
+            ratedCapacityAh?: number | null;
         };
         CollaboratorList: {
             items: components["schemas"]["Collaborator"][];
