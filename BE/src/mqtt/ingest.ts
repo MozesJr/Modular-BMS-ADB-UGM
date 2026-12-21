@@ -63,6 +63,7 @@ async function ensureDevice(serialNumber: string) {
 export interface PersistResult {
   device: { id: string; serialNumber: string };
   packsUpdated: number;
+  updatedPackIndexes: number[];
   packsStale: number; // state terbaru tidak ditimpa karena pesan lebih lama
   historyDuplicates: number;
 }
@@ -160,6 +161,7 @@ export async function persistSnapshot(job: IngestJob): Promise<PersistResult> {
       return {
         device,
         packsUpdated: updatedPacks.length,
+        updatedPackIndexes: updatedPacks.map((p) => p.index),
         packsStale: payload.packs.length - updatedPacks.length,
         historyDuplicates:
           packHistory.length - insertedPacks.count + (cellHistory.length - insertedCells.count),
@@ -202,27 +204,34 @@ function shouldLogProvisionLimited(): boolean {
   return true;
 }
 
+// Pesan lama yang tergeser dari antrean penuh: dicatat maks 1 per 30 detik (counter mqtt.dropped tetap akurat).
+let lastDropLogAt = 0;
+
 let queue: KeyedQueue<IngestJob> | null = null;
 
 function getQueue(): KeyedQueue<IngestJob> {
   if (queue) return queue;
   queue = new KeyedQueue<IngestJob>({
     concurrency: intEnv("INGEST_CONCURRENCY", 4),
-    maxPerKey: intEnv("INGEST_MAX_PER_DEVICE", 20),
-    maxTotal: intEnv("INGEST_MAX_TOTAL", 2000),
+    maxPerKey: intEnv("INGEST_MAX_PER_DEVICE", 10_000), // 24 jam pada interval publish 10 dtk
+    maxTotal: intEnv("INGEST_MAX_TOTAL", 20_000),
     worker: async (_key, job) => {
       const result = await persistWithRetry(job);
       incr("mqtt.stored");
       if (result.packsStale > 0) incr("ingest.stale_latest_skipped", result.packsStale);
       if (result.historyDuplicates > 0) incr("ingest.history_duplicates", result.historyDuplicates);
 
-      // Broadcast HANYA dari objek hasil parse yang sudah tersimpan.
+      // Broadcast HANYA dari objek hasil parse yang sudah tersimpan, dan hanya pack yang state terkininya berubah:
+      // pesan lama (replay) masuk riwayat saja supaya dashboard tidak mundur ke data lama.
+      const updated = new Set(result.updatedPackIndexes);
+      const packs = job.payload.packs.filter((p) => updated.has(p.index));
+      if (packs.length === 0) return;
       broadcast("bms:update", {
         id: result.device.id,
         serialNumber: result.device.serialNumber,
         timestamp: job.recordedAt.getTime(),
         receivedAt: job.receivedAt.getTime(),
-        packs: job.payload.packs,
+        packs,
       });
     },
     onError: (key, err) => {
@@ -247,7 +256,13 @@ export function enqueueIngest(job: IngestJob) {
   const q = getQueue();
   const result = q.enqueue(job.deviceId, job);
   runtime().ingestQueueDepth = q.size;
-  if (result === "queued_dropped_oldest") incr("mqtt.dropped");
+  if (result === "queued_dropped_oldest") {
+    incr("mqtt.dropped");
+    if (Date.now() - lastDropLogAt >= 30_000) {
+      lastDropLogAt = Date.now();
+      log.warn("ingest.dropped", { deviceId: job.deviceId, reason: result });
+    }
+  }
   if (result === "rejected_full" || result === "rejected_closed") {
     incr("mqtt.dropped");
     log.warn("ingest.dropped", { deviceId: job.deviceId, reason: result });
