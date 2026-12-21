@@ -76,22 +76,47 @@ Catatan perilaku Mosquitto: subscribe ke topik **tanpa** hak baca tetap dijawab 
 ACL di-bake ke image: **mengubah `config/acl_file` = build ulang image** (`docker compose up -d --build mosquitto`).
 
 ### Rotasi: dari akun bersama ke akun per device
-Jalankan di folder repo pada VPS. Device tidak terputus sampai langkah 3.
+Runbook ini dijalankan operator di VPS (folder repo) dan di tiap Raspi.
 
-1. Buat akun per device (ulangi untuk tiap device), lalu muat ulang broker:
-   ```bash
-   sudo MQTT/scripts/add-device-user.sh GAMA-BMS-PACK-001 --generate
-   sudo docker compose kill -s SIGHUP mosquitto
-   ```
-   Password ada di `MQTT/provisioning/GAMA-BMS-PACK-001.credentials` (0600). Hapus file itu setelah dipindahkan ke device.
-2. Di Raspi: isi `/etc/gama-bms.env` (contoh: `IoT/publisher.env.example`), pakai file itu di service publisher, restart, pastikan log
-   menampilkan `publish rc=0` dan dashboard menerima data.
-3. Setelah **semua** device pindah, matikan akun lama:
-   ```bash
-   sudo docker run --rm -v "$PWD/MQTT/secrets:/work" eclipse-mosquitto:2.0.22 mosquitto_passwd -D /work/password_file esp32_device
-   sudo chown 1883:1883 MQTT/secrets/password_file && sudo chmod 0600 MQTT/secrets/password_file
-   sudo docker compose kill -s SIGHUP mosquitto
-   ```
+> **Password lama (`esp32_device`) tetap berlaku sampai langkah 4 selesai.** Merge dan deploy saja tidak mencabutnya,
+> jadi selesaikan rotasi secepatnya.
+
+Device tidak terputus selain saat service-nya direstart di langkah 3.
+
+**Langkah 1 — pastikan broker yang aktif** (sesudah perubahan ini di-merge dan deploy selesai):
+- [ ] `docker ps --format '{{.Names}}\t{{.Ports}}' | grep -iE 'mqtt|mosquitto'` menunjukkan `bms-mqtt` memegang port 1883.
+      Bila yang melayani device adalah broker lain (mis. `bms_mosquitto` milik project lain), **berhenti**: ACL ini belum berlaku di sana.
+
+**Langkah 2 — VPS: satu akun per device** (ulangi `add-device-user.sh` untuk tiap device):
+- [ ] Buat akun dan muat ulang broker:
+  ```bash
+  sudo MQTT/scripts/add-device-user.sh <device_id> --generate
+  sudo docker compose kill -s SIGHUP mosquitto
+  sudo cat MQTT/provisioning/<device_id>.credentials
+  ```
+
+**Langkah 3 — tiap Raspi** (`NAMA` = service publisher):
+- [ ] Siapkan `/etc/gama-bms.env` (contoh: `IoT/publisher.env.example`; `MQTT_USERNAME` = `DEVICE_ID`):
+  ```bash
+  sudo touch /etc/gama-bms.env && sudo chmod 600 /etc/gama-bms.env && sudo nano /etc/gama-bms.env
+  ```
+- [ ] `sudo systemctl edit NAMA`, tambahkan:
+  ```ini
+  [Service]
+  EnvironmentFile=/etc/gama-bms.env
+  ```
+- [ ] `sudo systemctl restart NAMA && journalctl -u NAMA -f` — pastikan muncul `publish rc=0` **dan** dashboard menerima data.
+      (`rc=0` saja tidak membuktikan ACL: broker juga menerima lalu membuang publish yang tidak diizinkan.)
+
+**Langkah 4 — VPS: matikan akun lama** (hanya setelah **semua** device pindah):
+- [ ] ```bash
+  sudo docker run --rm -v "$PWD/MQTT/secrets:/work" eclipse-mosquitto:2.0.22 mosquitto_passwd -D /work/password_file esp32_device
+  sudo chown 1883:1883 MQTT/secrets/password_file && sudo chmod 0600 MQTT/secrets/password_file
+  sudo docker compose kill -s SIGHUP mosquitto
+  ```
+- [ ] Semua device masih mengirim data ke dashboard.
+- [ ] Hapus file kredensial sementara: `sudo rm MQTT/provisioning/*.credentials`
+- [ ] Sesudahnya (perubahan repo): hapus blok `esp32_device` di `config/acl_file`.
 
 ## 4. Batas (config/mosquitto.conf)
 
@@ -130,3 +155,10 @@ atau `DEVICE_ID` kosong. Lihat `IoT/publisher.env.example`; `MQTT_USERNAME` = `D
 | Klien ditolak `not authorised` | user/password salah (cek `MQTT_USERNAME/PASSWORD`) |
 | Klien ditolak `identifier rejected` | client-id kosong atau keepalive > 300 |
 | Data tidak masuk padahal publish "berhasil" | topik/ACL: device hanya boleh `bms/{username}/data`; cek counter `mqtt.invalid*` di `/api/health` backend |
+
+## 8. Follow-up (belum dikerjakan)
+
+- [ ] **TLS 8883 dan tutup port 1883.** Selama 1883 publik, username, password, dan payload lewat internet tanpa enkripsi.
+- [ ] **Pesan yang terbit saat backend restart masih hilang.** Subscriber memakai client-id acak dengan sesi bersih. Perlu
+      sesi persisten untuk `backend_service` (client-id tetap, `clean_session=false`, QoS 1); periksa juga
+      `max_queued_messages` dan `persistent_client_expiration`.

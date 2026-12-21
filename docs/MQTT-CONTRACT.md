@@ -152,7 +152,12 @@ Detail operasional: [`MQTT/README.md`](../MQTT/README.md). Ringkasan yang mempen
 | Jaringan | Broker hanya di network internal Docker secara default. **Keputusan proyek:** ESP32 memakai **port publik 1883 + ACL, sementara** (override `MQTT/docker-compose.public.yml`), **tanpa TLS** (kredensial dan payload cleartext). Cloudflare Tunnel tidak bisa untuk ESP32. |
 | Auto-provision | Dibatasi backend (`PROVISION_MAX_PER_HOUR`, lihat §4). |
 
-**Tahap berikutnya (belum aktif):** TLS 8883 dengan domain DNS-only. Topik `status` (§6) perlu baris ACL tambahan saat diaktifkan.
+**Rotasi ke akun per device:** ikuti runbook langkah 1–4 di [`MQTT/README.md`](../MQTT/README.md). Password akun lama tetap berlaku sampai langkah 4.
+
+**Follow-up (belum aktif):**
+- TLS 8883 dengan domain DNS-only, lalu tutup port 1883.
+- Pesan yang terbit saat backend restart: sesi persisten untuk `backend_service` (`clean_session=false`).
+- Topik `status` (§6) perlu baris ACL tambahan saat diaktifkan.
 
 ## 6. Rencana perubahan kontrak (belum aktif)
 
