@@ -35,9 +35,17 @@ describe("health score: cap Kritis", () => {
     const hot = computeHealthScore([{ ...pack([3.3, 3.884]), temperature: 60 }], "live");
     expect(hot.score).toBe(30);
   });
-  it("offline: cap tidak diterapkan", () => {
-    expect(score([3.3, 3.884], "offline")).toMatchObject({ score: 30, capReasons: [] });
-    expect(score([3.66, 3.66], "offline")).toMatchObject({ score: 70, capReasons: [] });
+  it("offline + sel OV: cap tetap diterapkan dari data terakhir", () => {
+    expect(score([3.66, 3.66], "offline")).toMatchObject({ score: 49, capReasons: ["voltage"] });
+    expect(score([3.3, 3.884], "offline")).toMatchObject({ score: 30, capReasons: ["voltage", "imbalance"] });
+  });
+  it("offline tidak pernah tampak lebih sehat daripada live", () => {
+    for (const v of [[3.3, 3.3], [3.66, 3.66], [2.49, 2.49], [3.2, 3.251], [3.3, 3.884]]) {
+      expect(score(v, "offline").score).toBeLessThanOrEqual(score(v, "live").score);
+    }
+  });
+  it("offline tanpa pelanggaran: perilaku lama", () => {
+    expect(score([3.3, 3.3], "offline")).toMatchObject({ score: 70, capReasons: [] });
   });
   it("stale: cap tetap diterapkan", () => {
     expect(score([3.66, 3.66], "stale")).toMatchObject({ score: 49, capReasons: ["voltage"] });

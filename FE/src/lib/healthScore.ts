@@ -1,7 +1,8 @@
 // Health score device 0–100 (komposit balance + suhu + freshness). Rumus transparan
 // (ditampilkan di tooltip), bukan angka ajaib.
 // Cap Kritis: cell di luar cellMinV/cellMaxV tipe baterai, atau delta di atas ambang imbalance kritis,
-// membatasi skor ke CRITICAL_SCORE_CAP. Tidak berlaku saat offline (sama seperti alarm telemetri).
+// membatasi skor ke CRITICAL_SCORE_CAP. Tetap berlaku saat offline, berdasarkan data terakhir yang diketahui: device
+// yang putus saat kritis tidak boleh tampak lebih sehat daripada saat live (berbeda dari alarm telemetri).
 // Warning tegangan (kuning) tidak memengaruhi skor.
 import { deriveCellStats, clamp, type CellReading } from "@/lib/packMetrics";
 import type { Freshness } from "@/lib/freshness";
@@ -30,7 +31,7 @@ export type HealthBreakdown = {
   worstPackIndex: number | null;
   deltaMv: number | null;
   temp: number | null;
-  // Pelanggaran kritis pada pack ini yang mengaktifkan cap; kosong bila tidak ada / device offline.
+  // Pelanggaran kritis pada pack ini yang mengaktifkan cap; kosong bila tidak ada.
   capReasons: HealthCapReason[];
 };
 
@@ -98,14 +99,12 @@ export function computeHealthScore(
           );
 
     const capReasons: HealthCapReason[] = [];
-    if (freshness !== "offline") {
-      const outOfRange = pack.cells.some((c) => {
-        const status = cellVoltageStatus(c.voltage, profile);
-        return status === "over" || status === "under";
-      });
-      if (outOfRange) capReasons.push("voltage");
-      if (stats.deltaMv != null && stats.deltaMv > ALERT_THRESHOLDS.imbalanceCriticalMv) capReasons.push("imbalance");
-    }
+    const outOfRange = pack.cells.some((c) => {
+      const status = cellVoltageStatus(c.voltage, profile);
+      return status === "over" || status === "under";
+    });
+    if (outOfRange) capReasons.push("voltage");
+    if (stats.deltaMv != null && stats.deltaMv > ALERT_THRESHOLDS.imbalanceCriticalMv) capReasons.push("imbalance");
 
     const candidate: HealthBreakdown = {
       score: clamp(score, 0, capReasons.length ? CRITICAL_SCORE_CAP : 100),
@@ -137,7 +136,7 @@ export function healthFormula(b: HealthBreakdown): string {
     `freshness ${b.freshness} × 0.3`,
   ];
   const rules =
-    `Maks. ${CRITICAL_SCORE_CAP} bila ada cell di luar batas tegangan atau delta > ${ALERT_THRESHOLDS.imbalanceCriticalMv} mV (tidak saat offline).`;
+    `Maks. ${CRITICAL_SCORE_CAP} bila ada cell di luar batas tegangan atau delta > ${ALERT_THRESHOLDS.imbalanceCriticalMv} mV (saat offline: dari data terakhir).`;
   const active = b.capReasons.map((r) => (r === "voltage" ? "tegangan cell di luar batas" : "imbalance kritis"));
   return `Skor ${b.score}/100 = ${parts.join(" + ")} (pack terburuk #${b.worstPackIndex ?? "—"}). ` +
     `Balance dari delta ${b.deltaMv ?? "—"} mV; suhu ${b.temp ?? "—"} °C. ${rules}` +
