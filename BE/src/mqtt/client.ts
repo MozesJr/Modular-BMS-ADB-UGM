@@ -3,7 +3,7 @@ import { log } from "@/lib/logger";
 import { incr, runtime } from "@/lib/runtime-state";
 import { parseBmsMessage } from "@/mqtt/schema";
 import { enqueueIngest } from "@/mqtt/ingest";
-import { resolveRecordedAt } from "@/mqtt/timestamp";
+import { MAX_FUTURE_SKEW_MS, resolveRecordedAt } from "@/mqtt/timestamp";
 
 // Pesan invalid dari device yang rusak bisa datang tiap detik; batasi log-nya (counter tetap akurat).
 const INVALID_LOG_INTERVAL_MS = 10_000;
@@ -72,6 +72,7 @@ export function registerMqttSubscriber() {
 
     const { recordedAt, source } = resolveRecordedAt(parsed.payload.timestamp, receivedAt);
     if (source === "server") incr("mqtt.clock_skewed");
+    else if (receivedAt.getTime() - recordedAt.getTime() > MAX_FUTURE_SKEW_MS) incr("mqtt.backlog");
 
     // Tidak menunggu DB di sini: masuk antrean bounded per device (lihat mqtt/ingest.ts).
     enqueueIngest({ deviceId: parsed.deviceId, payload: parsed.payload, recordedAt, receivedAt });

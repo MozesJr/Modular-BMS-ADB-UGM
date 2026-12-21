@@ -85,7 +85,7 @@ Butuh firmware yang menyimpan kredensial unik per unit (NVS) dan memakai `userna
 |---|---|---|
 | `message_size_limit` | 65536 | sama dengan batas payload di kontrak MQTT |
 | `max_connections` | 200 | melindungi dari banjir koneksi |
-| `max_queued_messages` / `max_inflight_messages` | 1000 / 20 | membatasi memori per sesi |
+| `max_queued_messages` / `max_inflight_messages` | 20000 / 20 | membatasi memori per sesi; cukup untuk menampung replay publisher setelah putus lama |
 | `max_keepalive` | 300 | klien MQTT 3.1.1 yang meminta keepalive > 300 dtk **ditolak** (`identifier rejected`) — diverifikasi |
 | `persistent_client_expiration` | 7d | membuang sesi persisten yang tidak kembali |
 | `allow_zero_length_clientid` | false | klien wajib mengirim client-id (ESP32 memang selalu mengirim) |

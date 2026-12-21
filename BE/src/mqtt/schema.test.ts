@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseBmsMessage, parseDeviceIdFromTopic, MAX_PAYLOAD_BYTES, normalizeTemperatures } from "./schema";
-import { resolveRecordedAt, MAX_CLOCK_SKEW_MS } from "./timestamp";
+import { resolveRecordedAt, MAX_BACKLOG_AGE_MS, MAX_FUTURE_SKEW_MS } from "./timestamp";
 
 const validPayload = () => ({
   timestamp: 1_790_000_000_000,
@@ -205,9 +205,16 @@ describe("resolveRecordedAt", () => {
     expect(resolveRecordedAt(123456, now)).toEqual({ recordedAt: now, source: "server" });
   });
   it("memakai waktu server bila jam device jauh di masa depan", () => {
-    expect(resolveRecordedAt(now.getTime() + MAX_CLOCK_SKEW_MS + 1, now).source).toBe("server");
+    expect(resolveRecordedAt(now.getTime() + MAX_FUTURE_SKEW_MS + 1, now).source).toBe("server");
   });
-  it("batas tepat 5 menit masih dipercaya", () => {
-    expect(resolveRecordedAt(now.getTime() - MAX_CLOCK_SKEW_MS, now).source).toBe("device");
+  it("masa depan tepat 5 menit masih dipercaya", () => {
+    expect(resolveRecordedAt(now.getTime() + MAX_FUTURE_SKEW_MS, now).source).toBe("device");
+  });
+  it("pesan tertunda (backlog) sampai 24 jam memakai jam device", () => {
+    const r = resolveRecordedAt(now.getTime() - MAX_BACKLOG_AGE_MS, now);
+    expect(r).toEqual({ recordedAt: new Date(now.getTime() - MAX_BACKLOG_AGE_MS), source: "device" });
+  });
+  it("lebih tua dari 24 jam memakai waktu server", () => {
+    expect(resolveRecordedAt(now.getTime() - MAX_BACKLOG_AGE_MS - 1, now).source).toBe("server");
   });
 });
