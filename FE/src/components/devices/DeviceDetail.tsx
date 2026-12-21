@@ -22,7 +22,10 @@ import Heartbeat from "@/components/devices/Heartbeat";
 import HealthRing from "@/components/devices/HealthRing";
 import AlarmTimeline from "@/components/devices/AlarmTimeline";
 import { computeHealthScore } from "@/lib/healthScore";
-import { evaluateSnapshot, evaluateHistoryEpisodes } from "@/lib/alertRules";
+import { evaluateSnapshot, evaluateVoltageWarnings, evaluateHistoryEpisodes } from "@/lib/alertRules";
+import { nominalPackVoltage, resolveBattery } from "@/lib/battery-thresholds";
+import DeviceSettingsModal from "@/components/devices/DeviceSettingsModal";
+import { deviceAccess } from "@/lib/deviceAccess";
 import Link from "next/link";
 import { Skeleton } from "@/components/common/Skeleton";
 import ErrorState from "@/components/common/ErrorState";
@@ -69,8 +72,6 @@ function truncateMiddle(value: string, headLen = 10, tailLen = 6) {
   return `${value.slice(0, headLen)}…${value.slice(-tailLen)}`;
 }
 
-const NOMINAL_LIFEPO4_V_PER_CELL = 3.2;
-
 export default function DeviceDetail({ deviceId }: { deviceId: string }) {
   const { data: session } = useSession();
   const [device, setDevice] = useState<Device | null>(null);
@@ -89,6 +90,7 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copiedSerial, setCopiedSerial] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   async function loadDevice(options?: { silent?: boolean }) {
     if (!options?.silent) setIsLoading(true);
@@ -155,7 +157,8 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
     temperature: p.temperature,
     cells: p.cells.map((c) => ({ index: c.index, voltage: c.voltage })),
   }));
-  const activeAlarms = evaluateSnapshot(packSnaps, freshness.status);
+  const activeAlarms = evaluateSnapshot(packSnaps, freshness.status, device?.batteryType);
+  const voltageWarnings = evaluateVoltageWarnings(packSnaps, freshness.status, device?.batteryType);
   const health = computeHealthScore(packSnaps, freshness.status);
   const alarmEpisodes = evaluateHistoryEpisodes(
     (alarmHistory?.packs ?? []).map((p) => ({
@@ -168,6 +171,7 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
         tempAvg: b.tempAvg,
       })),
     })),
+    device?.batteryType,
   );
 
   const isOwner = device?.ownerId === session?.user?.id;
@@ -175,7 +179,8 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
   const hasHeterogeneousPacks =
     (device?.packs.length ?? 0) > 1 &&
     device!.packs.some((p) => p.cells.length !== firstPackCellCount);
-  const nominalVoltage = firstPackCellCount > 0 ? firstPackCellCount * NOMINAL_LIFEPO4_V_PER_CELL : null;
+  const nominalVoltage = nominalPackVoltage(resolveBattery(device?.batteryType), firstPackCellCount);
+  const canOpenSettings = device ? deviceAccess(device, session?.user).canOpenSettings : false;
 
   async function handleInvite(e: React.FormEvent) {
     e.preventDefault();
@@ -314,12 +319,28 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
               )}
               {firstPackCellCount > 0 && (
                 <Badge color="info">
-                  LiFePO4 · {firstPackCellCount}S{hasHeterogeneousPacks ? " (Pack #1)" : ""}
+                  {device.batteryType ? `${device.batteryType.name} · ` : ""}{firstPackCellCount}S{hasHeterogeneousPacks ? " (Pack #1)" : ""}
                 </Badge>
               )}
               {nominalVoltage != null && (
                 <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
                   Nominal: ~{nominalVoltage.toFixed(1)}V
+                </span>
+              )}
+              {voltageWarnings.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  Peringatan tegangan
+                </span>
+              )}
+              {!device.batteryType && (
+                <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                  Tipe baterai belum diatur (memakai ambang LiFePO4).
+                  {canOpenSettings && (
+                    <button type="button" onClick={() => setIsSettingsOpen(true)} className="ml-1 underline">
+                      Atur sekarang
+                    </button>
+                  )}
                 </span>
               )}
             </div>
@@ -336,6 +357,17 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
             >
               <RefreshIcon className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
             </button>
+            {canOpenSettings && (
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                title="Pengaturan device"
+                aria-label="Pengaturan device"
+                className="flex items-center justify-center w-10 h-10 text-gray-600 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 transition-all"
+              >
+                <SettingsIcon className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={openModal}
@@ -364,7 +396,7 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {sortedPacks.map((pack) => (
               <div key={pack.index} className={sortedPacks.length === 1 ? "xl:col-span-2" : undefined}>
-                <PackCard pack={pack} freshness={freshness.status} />
+                <PackCard pack={pack} freshness={freshness.status} batteryType={device.batteryType} />
               </div>
             ))}
           </div>
@@ -372,10 +404,10 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
       </div>
 
       {/* Alarm & Event Timeline */}
-      <AlarmTimeline activeAlarms={activeAlarms} episodes={alarmEpisodes} />
+      <AlarmTimeline activeAlarms={activeAlarms} warnings={voltageWarnings} episodes={alarmEpisodes} />
 
       {/* Grafik Riwayat Telemetri */}
-      <DeviceHistoryCharts deviceId={deviceId} />
+      <DeviceHistoryCharts deviceId={deviceId} batteryType={device.batteryType} />
 
       {/* Manajemen Kolaborator */}
       <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:p-6 shadow-sm">
@@ -421,6 +453,12 @@ export default function DeviceDetail({ deviceId }: { deviceId: string }) {
           </div>
         )}
       </div>
+
+      <DeviceSettingsModal
+        device={isSettingsOpen ? device : null}
+        onClose={() => setIsSettingsOpen(false)}
+        onSaved={() => loadDevice({ silent: true })}
+      />
 
       {/* Modal Kolaborator */}
       <Modal isOpen={isOpen} onClose={closeModal} className="max-w-[500px] m-4">

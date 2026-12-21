@@ -106,6 +106,7 @@ const adminItems: NavItem[] = [
     subItems: [
       { name: "Manajemen User", path: "/admin/users", pro: false },
       { name: "Verifikasi Device", path: "/admin/devices", pro: false },
+      { name: "Tipe Baterai", path: "/admin/battery-types", pro: false },
     ],
   },
 ];

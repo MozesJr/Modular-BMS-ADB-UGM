@@ -1,28 +1,8 @@
 // Sumber tunggal derivasi statistik cell/pack (min, max, avg, delta, SoC estimasi).
 // SEMUA tempat (gauge PackCard, analytics history, kartu fleet, digital twin) wajib pakai
 // fungsi ini supaya angka tidak beda-beda (mis. delta 95 mV di gauge vs 100 mV di analytics).
-
-export const NOMINAL_LIFEPO4_V_PER_CELL = 3.2;
-
-// Tabel OCV→SoC LiFePO4 (per cell, kondisi rest). Kurva sangat datar 20–90%, jadi estimasi
-// voltage-based di rentang itu kasar — ini tetap indikatif, BUKAN coulomb counting.
-// Taruh di satu tempat agar mudah dikalibrasi ulang dari data sel sebenarnya.
-// [tegangan cell (V), SoC (%)] menaik.
-export const LIFEPO4_OCV_SOC: readonly (readonly [number, number])[] = [
-  [2.50, 0],
-  [2.90, 5],
-  [3.10, 10],
-  [3.20, 20],
-  [3.25, 30],
-  [3.28, 40],
-  [3.30, 50],
-  [3.32, 60],
-  [3.33, 70],
-  [3.34, 80],
-  [3.35, 90],
-  [3.40, 99],
-  [3.45, 100],
-];
+// Ambang tegangan & kurva SoC per tipe baterai ada di lib/battery-thresholds.ts.
+import { resolveBattery, socFromCellVoltage, type BatteryProfile } from "@/lib/battery-thresholds";
 
 // SoC dianggap tidak andal (arus signifikan) di atas ambang ini — tegangan terbebani menyimpang
 // dari OCV rest.
@@ -90,28 +70,11 @@ export function deriveCellStats(cells: readonly CellReading[]): CellStats {
   return { count, sortedCells, packVoltage, min, max, avg, deltaMv, minIndex, maxIndex };
 }
 
-// Interpolasi linier SoC dari tegangan satu cell lewat tabel OCV.
-export function socFromCellVoltage(cellVoltage: number): number {
-  const table = LIFEPO4_OCV_SOC;
-  if (cellVoltage <= table[0][0]) return table[0][1];
-  const lastIdx = table.length - 1;
-  if (cellVoltage >= table[lastIdx][0]) return table[lastIdx][1];
-  for (let i = 0; i < lastIdx; i++) {
-    const [v0, s0] = table[i];
-    const [v1, s1] = table[i + 1];
-    if (cellVoltage >= v0 && cellVoltage <= v1) {
-      const t = (cellVoltage - v0) / (v1 - v0);
-      return s0 + t * (s1 - s0);
-    }
-  }
-  return table[lastIdx][1];
-}
-
-// Estimasi SoC pack (0–100) dari rata-rata tegangan cell via tabel OCV LiFePO4. Null jika tak ada cell.
-export function estimateSocPercent(packVoltage: number, cellCount: number): number | null {
+// Estimasi SoC pack (0–100) dari rata-rata tegangan cell via kurva tipe baterai. Null jika tak ada cell.
+export function estimateSocPercent(packVoltage: number, cellCount: number, battery?: BatteryProfile | null): number | null {
   if (cellCount <= 0) return null;
   const avgCellV = packVoltage / cellCount;
-  return clamp(socFromCellVoltage(avgCellV), 0, 100);
+  return clamp(socFromCellVoltage(avgCellV, resolveBattery(battery)), 0, 100);
 }
 
 // SoC andal hanya saat arus mendekati nol (rest). Di atas ambang, tandai "tidak andal".
@@ -136,9 +99,14 @@ export type PackSoc = {
   source: "bms" | "estimate" | null;
 };
 
-export function resolvePackSoc(bmsSoc: number | null | undefined, packVoltage: number, cellCount: number): PackSoc {
+export function resolvePackSoc(
+  bmsSoc: number | null | undefined,
+  packVoltage: number,
+  cellCount: number,
+  battery?: BatteryProfile | null,
+): PackSoc {
   const bms = bmsSocPercent(bmsSoc);
-  const estimate = estimateSocPercent(packVoltage, cellCount);
+  const estimate = estimateSocPercent(packVoltage, cellCount, battery);
   if (bms != null) return { bms, estimate, primary: bms, source: "bms" };
   return { bms: null, estimate, primary: estimate, source: estimate != null ? "estimate" : null };
 }

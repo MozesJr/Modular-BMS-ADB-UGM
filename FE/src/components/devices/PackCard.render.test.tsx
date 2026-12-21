@@ -52,3 +52,21 @@ describe("PackCard (render)", () => {
     expect(html({ balancerConnected: false })).toContain("Balancer: Tidak terhubung");
   });
 });
+
+describe("PackCard (tipe baterai)", () => {
+  const hly = {
+    id: "bt", code: "LIION_HLY", name: "Li-ion HLY", chemistry: "Li-ion", cellMinV: 3.0, cellNominalV: 3.6, cellMaxV: 4.2,
+    cellWarnLowV: 3.3, cellWarnHighV: 4.15, isSystem: true,
+    socCurve: [[3.0, 0], [3.79, 50], [3.85, 60], [3.92, 70], [4.2, 100]] as [number, number][],
+  };
+  const liion = { ...basePack, cells: cells.map((c) => ({ ...c, voltage: 3.86 })) };
+  const render = (batteryType?: typeof hly) =>
+    renderToStaticMarkup(<PackCard pack={{ ...liion, soc: 55 }} batteryType={batteryType} />).replace(/<!-- -->/g, "");
+
+  it("estimasi SoC memakai kurva tipe device, bukan LiFePO4", () => {
+    expect(render()).toMatch(/SoC Estimasi \(voltage-based\)<\/span><span[^>]*>100%/);
+    const out = render(hly);
+    expect(out).toMatch(/SoC Estimasi \(voltage-based\)<\/span><span[^>]*>61%/);
+    expect(out).toContain("kurang akurat untuk Li-ion HLY");
+  });
+});

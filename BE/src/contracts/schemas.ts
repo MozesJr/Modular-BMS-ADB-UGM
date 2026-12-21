@@ -1,6 +1,7 @@
 import "./openapi-setup";
 import { z } from "zod";
 import { emailSchema, serialNumberSchema } from "./common";
+import { batteryTypeIdField, ratedCapacityField } from "./battery-type";
 
 // ============================================================================================
 // SKEMA KONTRAK API v1 — satu sumber kebenaran untuk validasi request, bentuk response, docs/openapi.json.
@@ -101,6 +102,24 @@ export const DeviceStatsSchema = z
 
 export const DeviceOwnerSchema = z.object({ id: z.string(), name: z.string().nullable() }).openapi("DeviceOwner");
 
+export const BatteryTypeSchema = z
+  .object({
+    id: z.string(),
+    code: z.string().openapi({ example: "LIFEPO4" }),
+    name: z.string(),
+    chemistry: z.string(),
+    cellMinV: z.number().openapi({ description: "Batas under-voltage per cell (V)." }),
+    cellNominalV: z.number(),
+    cellMaxV: z.number().openapi({ description: "Batas over-voltage per cell (V)." }),
+    cellWarnLowV: z.number().nullable(),
+    cellWarnHighV: z.number().nullable(),
+    socCurve: z.array(z.array(z.number())).optional().openapi({ description: "Titik [tegangan cell (V), SoC (%)] menaik; tidak ada bila tipe tanpa kurva." }),
+    isSystem: z.boolean().openapi({ description: "Tipe bawaan (tidak bisa dihapus)." }),
+  })
+  .openapi("BatteryType");
+
+export const BatteryTypeListSchema = z.object({ items: z.array(BatteryTypeSchema) }).openapi("BatteryTypeList");
+
 const deviceBase = {
   id: z.string(),
   serialNumber: z.string(),
@@ -111,6 +130,8 @@ const deviceBase = {
   online: z.boolean().openapi({ description: "Ada data dalam batas waktu online (default 180 dtk)." }),
   lastSeenAt: iso().nullable().openapi({ description: "Waktu server menerima data terakhir." }),
   packCount: z.number().int(),
+  ratedCapacityAh: z.number().nullable().openapi({ description: "Kapasitas rancangan (Ah), diisi manual." }),
+  batteryType: BatteryTypeSchema.optional(),
 };
 
 export const DeviceListItemSchema = z
@@ -175,11 +196,21 @@ export const DevicesQuerySchema = z.object({
 });
 
 export const ClaimDeviceRequestSchema = z
-  .object({ serialNumber: serialNumberSchema, name: z.string().trim().max(100).optional() })
+  .object({
+    serialNumber: serialNumberSchema,
+    name: z.string().trim().max(100).optional(),
+    batteryTypeId: batteryTypeIdField.optional(),
+    ratedCapacityAh: ratedCapacityField.optional(),
+  })
   .openapi("ClaimDeviceRequest");
 
 export const UpdateDeviceRequestSchema = z
-  .object({ name: z.string().trim().min(1, "Nama tidak boleh kosong").max(100) })
+  .object({
+    name: z.string().trim().min(1, "Nama tidak boleh kosong").max(100).optional(),
+    batteryTypeId: batteryTypeIdField.nullable().optional().openapi({ description: "Hanya owner/admin. null = belum diatur." }),
+    ratedCapacityAh: ratedCapacityField.nullable().optional().openapi({ description: "Hanya owner/admin." }),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), "Tidak ada field yang diubah")
   .openapi("UpdateDeviceRequest");
 
 export const DeleteDeviceQuerySchema = z.object({

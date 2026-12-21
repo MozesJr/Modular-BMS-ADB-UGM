@@ -133,7 +133,7 @@ async function readSection() {
   R.ok("ringkasan pack 0: tegangan 13.22 V, delta 30 mV, arus -2.5 A, daya -120 W, suhu 27.5", p0?.voltageV === 13.22 && p0.cellDeltaMv === 30 && p0.currentA === -2.5 && p0.powerW === -120 && p0.temperatureC === 27.5, JSON.stringify(p0));
   R.ok("pack 1: suhu null (sensor error) tetap null, bukan 0", a?.summary?.packs.find((p) => p.index === 1)?.temperatureC === null);
   R.ok("ringkasan device: suhu maks 27.5, daya total -70, delta maks 50", a?.summary?.maxTemperatureC === 27.5 && a.summary.totalPowerW === -70 && a.summary.maxCellDeltaMv === 50, JSON.stringify(a?.summary));
-  R.ok("respons tidak memuat SoC/SoH", !/soc|soh|stateOf/i.test(JSON.stringify(list.json)));
+  R.ok("respons tidak memuat SoH; socPercent null bila perangkat tidak mengirim SoC", !/soh|stateOf/i.test(JSON.stringify(list.json)) && a?.summary?.packs.every((p) => p.socPercent === null) === true);
 
   const basic = await call("GET", "/api/v1/devices?view=basic", { token: ot });
   R.ok("view=basic tanpa summary", basic.status === 200 && basic.json.items.every((d: any) => d.summary === undefined) && basic.json.items.length === 3);
@@ -214,7 +214,7 @@ async function historySection(ctx: Awaited<ReturnType<typeof readSection>>) {
   const volt = await q("?bucket=1m&metrics=voltage&packIndex=0&from=" + encodeURIComponent(new Date(end - 30 * 60_000).toISOString()));
   R.ok("voltage 1m: 4 seri cell, satuan V", volt.status === 200 && volt.json.series.length === 4 && volt.json.series.every((s: any) => s.scope === "cell" && s.unit === "V"), String(volt.status));
 
-  R.ok("metric tidak dikenal (soc) -> 400 dengan path metrics", (await q("?metrics=soc")).json?.error?.details?.[0]?.path === "metrics");
+  R.ok("metric tidak dikenal (soh) -> 400 dengan path metrics", (await q("?metrics=soh")).json?.error?.details?.[0]?.path === "metrics");
   R.ok("raw > 48 jam -> 400", (await q("?bucket=raw&from=" + encodeURIComponent(new Date(Date.now() - 5 * 86_400_000).toISOString()))).status === 400);
   R.ok("raw campur voltage + power -> 400", (await q("?bucket=raw&metrics=voltage,power")).status === 400);
   R.ok("from >= to -> 400", (await q("?from=2026-09-21T10:00:00Z&to=2026-09-21T09:00:00Z")).status === 400);

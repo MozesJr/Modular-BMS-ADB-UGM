@@ -26,7 +26,7 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  devicesOwned         Device[]              @relation("DeviceOwner")
+  devicesOwned         Device[]             @relation("DeviceOwner")
   deviceCollaborations DeviceCollaborator[]
   passwordResetTokens  PasswordResetToken[]
   refreshTokens        RefreshToken[]
@@ -65,27 +65,51 @@ model RefreshToken {
   @@index([expiresAt])
 }
 
+// Tipe baterai (chemistry + batas tegangan per cell). FE memakai nilai ini untuk alarm, nominal, dan estimasi SoC.
+// Tipe bawaan (isSystem) diisi oleh migration add_battery_type dan tidak boleh dihapus.
+model BatteryType {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  chemistry     String
+  cellMinV      Float // batas under-voltage (V per cell)
+  cellNominalV  Float
+  cellMaxV      Float // batas over-voltage (V per cell)
+  cellWarnLowV  Float?
+  cellWarnHighV Float?
+  socCurve      Json? // [[tegangan cell (V), SoC (%)], ...] menaik; untuk estimasi SoC voltage-based
+  isSystem      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  devices       Device[]
+}
+
 model Device {
-  id            String               @id @default(cuid())
+  id              String               @id @default(cuid())
   // serialNumber = device_id dari topik MQTT ("bms/{device_id}/data"), BUKAN PK.
   // Diisi manual oleh user saat daftarin device (ID/lisensi fisik perangkat).
-  serialNumber  String               @unique
-  name          String?
+  serialNumber    String               @unique
+  name            String?
   // null = device belum diklaim/didaftarin user manapun (auto-provisioned dari ingestion MQTT).
-  ownerId       String?
-  owner         User?                @relation("DeviceOwner", fields: [ownerId], references: [id])
-  verified      Boolean              @default(false)
+  ownerId         String?
+  owner           User?                @relation("DeviceOwner", fields: [ownerId], references: [id])
+  verified        Boolean              @default(false)
   // Waktu server terakhir menerima paket MQTT dari device ini — sumber freshness (live/stale/offline).
-  lastSeen      DateTime?
-  collaborators DeviceCollaborator[]
-  createdAt     DateTime             @default(now())
-  packs         Pack[]
-  packHistory   PackHistory[]
-  cellHistory   CellHistory[]
-  packRollups   PackRollup1m[]
-  cellRollups   CellRollup1m[]
+  lastSeen        DateTime?
+  // null = belum diatur (mis. device hasil auto-provision); FE memakai ambang LiFePO4 sebagai fallback.
+  batteryTypeId   String?
+  batteryType     BatteryType?         @relation(fields: [batteryTypeId], references: [id], onDelete: Restrict)
+  ratedCapacityAh Float? // kapasitas rancangan, diisi manual (beda dari Pack.capacity yang berasal dari BMS)
+  collaborators   DeviceCollaborator[]
+  createdAt       DateTime             @default(now())
+  packs           Pack[]
+  packHistory     PackHistory[]
+  cellHistory     CellHistory[]
+  packRollups     PackRollup1m[]
+  cellRollups     CellRollup1m[]
 
   @@index([ownerId]) // GET /devices: OR(ownerId, collaborators.some(userId))
+  @@index([batteryTypeId])
 }
 
 model DeviceCollaborator {
@@ -103,12 +127,12 @@ model DeviceCollaborator {
 
 // Latest state per pack — di-upsert tiap message MQTT masuk, buat tampilan real-time.
 model Pack {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   index             Int
   deviceId          String
-  device            Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  device            Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   temperature       Float?
-  balancerConnected Boolean  @default(false)
+  balancerConnected Boolean   @default(false)
   // Nullable: device lama belum kirim field ini di payload MQTT.
   current           Float? // Ampere, dari sensor ACS712-05B — negatif = charging, positif = discharging
   power             Float? // Watt, = voltage_pack x current
@@ -122,7 +146,7 @@ model Pack {
   // Dipakai agar pesan yang lebih lama/terlambat tidak menimpa state terbaru. null = baris lama.
   recordedAt        DateTime?
   receivedAt        DateTime? // waktu server menerima pesan MQTT itu
-  updatedAt         DateTime @updatedAt
+  updatedAt         DateTime  @updatedAt
 
   @@unique([deviceId, index])
 }
@@ -143,9 +167,9 @@ model Cell {
 // (bukan upsert) — satu row per snapshot. Referensi ke Device by id (bukan ke Pack latest-state)
 // karena jumlah pack per device dinamis dan row Pack latest-state bisa berubah/hilang.
 model PackHistory {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   deviceId          String
-  device            Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  device            Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   packIndex         Int
   temperature       Float?
   balancerConnected Boolean
@@ -157,7 +181,7 @@ model PackHistory {
   balancing         Boolean?
   recordedAt        DateTime // waktu efektif data: jam device bila wajar, selain itu waktu server (§3 kontrak MQTT)
   receivedAt        DateTime? // waktu server menerima pesan (null = baris lama sebelum kolom ini ada)
-  createdAt         DateTime @default(now())
+  createdAt         DateTime  @default(now())
 
   // Idempotensi: pesan duplikat (redelivery QoS 1) di-skip lewat createMany({ skipDuplicates }).
   @@unique([deviceId, packIndex, recordedAt])
@@ -178,6 +202,7 @@ model CellHistory {
   @@unique([deviceId, packIndex, cellIndex, recordedAt])
   @@index([deviceId, recordedAt])
 }
+
 // Rollup 1 menit dari PackHistory (dibuat oleh scripts/retention.ts). Disimpan avg/min/max + count per metrik supaya bisa
 // di-bucket ulang (5m/1h) dengan rata-rata berbobot yang eksak. Raw dihapus setelah 30 hari; rollup disimpan lebih lama.
 model PackRollup1m {

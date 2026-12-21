@@ -1,13 +1,17 @@
 // FE/src/lib/api.ts
+export type ApiFieldError = { path: string; message: string };
+
 export class ApiError extends Error {
   status: number;
   code?: string;
   requestId?: string;
-  constructor(status: number, message: string, code?: string, requestId?: string) {
+  details?: ApiFieldError[];
+  constructor(status: number, message: string, code?: string, requestId?: string, details?: ApiFieldError[]) {
     super(message);
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = details;
   }
 }
 
@@ -46,6 +50,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       errorMessage(data, `Request gagal (${res.status})`),
       errorCode(data),
       (data as { requestId?: string } | null)?.requestId,
+      (data as { error?: { details?: ApiFieldError[] } } | null)?.error?.details,
     );
   }
 
@@ -57,6 +62,8 @@ export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
+  put: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),

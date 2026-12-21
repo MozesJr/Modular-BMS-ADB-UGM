@@ -12,6 +12,11 @@ import { useBmsSocket } from "@/hooks/useBmsSocket";
 import { applyRealtimeUpdate } from "@/lib/realtimeMerge";
 import DeviceCard, { deviceSummary } from "@/components/devices/DeviceCard";
 import type { Freshness } from "@/lib/freshness";
+import BatteryFields from "@/components/devices/BatteryFields";
+import DeviceSettingsModal from "@/components/devices/DeviceSettingsModal";
+import { useBatteryTypes } from "@/hooks/useBatteryTypes";
+import { deviceAccess } from "@/lib/deviceAccess";
+import { useSession } from "next-auth/react";
 import { CardGridSkeleton } from "@/components/common/Skeleton";
 import ErrorState from "@/components/common/ErrorState";
 
@@ -35,6 +40,11 @@ export default function DeviceList() {
   const [newName, setNewName] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [newTypeId, setNewTypeId] = useState("");
+  const [newCapacity, setNewCapacity] = useState("");
+  const { types } = useBatteryTypes(isOpen);
+  const { data: session } = useSession();
+  const [settingsDevice, setSettingsDevice] = useState<Device | null>(null);
 
   async function loadDevices() {
     setIsLoading(true);
@@ -81,11 +91,19 @@ export default function DeviceList() {
       return;
     }
 
+    const ah = newCapacity.trim() === "" ? undefined : Number(newCapacity);
+    if (ah !== undefined && !(ah > 0)) {
+      setFormError("Kapasitas harus lebih dari 0.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      await api.post("/devices", { serialNumber: serial, name: name || undefined });
+      await api.post("/devices", { serialNumber: serial, name: name || undefined, batteryTypeId: newTypeId || undefined, ratedCapacityAh: ah });
       setNewSerialNumber("");
       setNewName("");
+      setNewTypeId("");
+      setNewCapacity("");
       closeModal();
       await loadDevices();
       alertSuccess("Device ditambahkan", `Device "${serial}" berhasil didaftarkan.`);
@@ -176,10 +194,18 @@ export default function DeviceList() {
       {filtered.length > 0 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((device) => (
-            <DeviceCard key={device.id} device={device} variant="detailed" nowMs={now} />
+            <DeviceCard
+              key={device.id}
+              device={device}
+              variant="detailed"
+              nowMs={now}
+              onSettings={deviceAccess(device, session?.user).canOpenSettings ? setSettingsDevice : undefined}
+            />
           ))}
         </div>
       )}
+
+      <DeviceSettingsModal device={settingsDevice} onClose={() => setSettingsDevice(null)} onSaved={loadDevices} />
 
       <Modal isOpen={isOpen} onClose={closeModal} className="max-w-[500px] m-4">
         <div className="p-6">
@@ -195,6 +221,7 @@ export default function DeviceList() {
               <Label>Nama Label (Opsional)</Label>
               <Input type="text" placeholder="mis. Powerbank Server Utama" value={newName} onChange={(e) => setNewName(e.target.value)} />
             </div>
+            <BatteryFields types={types} typeId={newTypeId} capacity={newCapacity} onTypeChange={setNewTypeId} onCapacityChange={setNewCapacity} />
             <div className="flex items-center gap-3 justify-end pt-2">
               <Button size="sm" variant="outline" onClick={closeModal} type="button">Batal</Button>
               <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? "Menambahkan..." : "Daftarkan Device"}</Button>

@@ -1,6 +1,7 @@
 "use client";
 import Badge from "@/components/ui/badge/Badge";
-import { Pack } from "@/types/device";
+import { BatteryType, Pack } from "@/types/device";
+import { resolveBattery } from "@/lib/battery-thresholds";
 import { useAnimatedNumber } from "@/hooks/useAnimatedNumber";
 import { GAUGE_COLOR_ERROR, GAUGE_COLOR_SUCCESS, GAUGE_COLOR_WARNING } from "@/lib/gaugeColors";
 import Gauge, { GaugeZone } from "@/components/devices/Gauge";
@@ -40,25 +41,27 @@ const CURRENT_GAUGE_ZONES: GaugeZone[] = [
   { from: 3, to: 4.5, color: GAUGE_COLOR_WARNING },
   { from: 4.5, to: 5, color: GAUGE_COLOR_ERROR },
 ];
-const POWER_GAUGE_MAX_VOLTAGE_PER_CELL = 3.65;
 
 const SOC_BMS_TOOLTIP =
-  "SoC dari coulomb counter BMS (menghitung arus masuk/keluar), jadi tetap akurat di kurva tegangan LiFePO4 yang datar.";
-const SOC_TOOLTIP =
-  "SoC estimasi dari tegangan (voltage-based) via tabel OCV LiFePO4 generik yang BELUM dikalibrasi ke sel ini. Kurva LiFePO4 sangat datar di 3.2–3.3 V, jadi angka ini indikatif — bukan coulomb counting.";
+  "SoC dari coulomb counter BMS (menghitung arus masuk/keluar), jadi tetap akurat di kurva tegangan sel yang datar.";
+const socTooltip = (batteryName: string) =>
+  `SoC estimasi dari tegangan (voltage-based) via kurva tipe ${batteryName} yang belum tentu dikalibrasi ke sel ini. Angka ini indikatif — bukan coulomb counting.`;
 
 export default function PackCard({
   pack,
   freshness = "live",
+  batteryType,
 }: {
   pack: Pack;
   freshness?: Freshness;
+  batteryType?: BatteryType | null;
 }) {
+  const battery = resolveBattery(batteryType);
   const stats = deriveCellStats(pack.cells);
   const { count: cellCount, packVoltage, deltaMv: imbalanceMv } = stats;
 
   // SoC utama = SoC BMS bila dikirim; selain itu estimasi voltage (perilaku lama). Estimasi tetap dihitung sebagai pembanding.
-  const soc = resolvePackSoc(pack.soc, packVoltage, cellCount);
+  const soc = resolvePackSoc(pack.soc, packVoltage, cellCount, battery);
   const percent = soc.primary;
   const hasBms = soc.source === "bms";
   const socReliable = isSocReliable(pack.current);
@@ -74,7 +77,7 @@ export default function PackCard({
   const currentMagnitude = pack.current != null ? Math.abs(pack.current) : null;
   const powerMagnitude = pack.power != null ? Math.abs(pack.power) : null;
 
-  const powerGaugeMaxAbs = cellCount > 0 ? CURRENT_GAUGE_MAX_ABS * POWER_GAUGE_MAX_VOLTAGE_PER_CELL * cellCount : 1;
+  const powerGaugeMaxAbs = cellCount > 0 ? CURRENT_GAUGE_MAX_ABS * battery.cellMaxV * cellCount : 1;
   const powerGaugeZones: GaugeZone[] = [
     { from: 0, to: powerGaugeMaxAbs * 0.6, color: GAUGE_COLOR_SUCCESS },
     { from: powerGaugeMaxAbs * 0.6, to: powerGaugeMaxAbs * 0.9, color: GAUGE_COLOR_WARNING },
@@ -157,7 +160,7 @@ export default function PackCard({
                   SoC (BMS)
                 </span>
               ) : (
-                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 cursor-help" title={SOC_TOOLTIP}>
+                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 cursor-help" title={socTooltip(battery.name)}>
                   SoC · Estimasi (voltage-based)
                 </span>
               )}
@@ -190,13 +193,13 @@ export default function PackCard({
           {hasBms && soc.estimate != null && (
             <div className="mb-2 rounded-lg border border-dashed border-gray-200 dark:border-gray-700 px-3 py-2">
               <div className="flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
-                <span className="cursor-help" title={SOC_TOOLTIP}>SoC Estimasi (voltage-based)</span>
+                <span className="cursor-help" title={socTooltip(battery.name)}>SoC Estimasi (voltage-based)</span>
                 <span className="font-bold text-gray-700 dark:text-gray-200 tabular-nums">
                   {animatedEstimate != null ? `${animatedEstimate.toFixed(0)}%` : "—"}
                 </span>
               </div>
               <p className="mt-0.5 text-[10px] text-gray-400">
-                Pembanding saja — estimasi voltage kurang akurat untuk LiFePO4.
+                Pembanding saja — estimasi voltage kurang akurat untuk {battery.name}.
                 {!socReliable && <span className="text-amber-600 dark:text-amber-400"> Tidak andal saat berbeban.</span>}
               </p>
             </div>

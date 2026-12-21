@@ -12,3 +12,8 @@ export function roleOf(device: DeviceMembership, userId: string): DeviceRole | n
   if (!collab) return null;
   return collab.role === "editor" ? "editor" : "viewer";
 }
+
+// Ganti tipe baterai / kapasitas: owner atau ADMIN. Editor hanya boleh mengubah nama.
+export function canChangeBattery(role: DeviceRole | null, userRole: string): boolean {
+  return role === "owner" || userRole === "ADMIN";
+}

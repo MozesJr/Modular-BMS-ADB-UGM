@@ -372,6 +372,14 @@
           "packCount": {
             "type": "integer"
           },
+          "ratedCapacityAh": {
+            "type": "number",
+            "nullable": true,
+            "description": "Kapasitas rancangan (Ah), diisi manual."
+          },
+          "batteryType": {
+            "$ref": "#/components/schemas/BatteryType"
+          },
           "summary": {
             "$ref": "#/components/schemas/DeviceStats"
           }
@@ -385,7 +393,8 @@
           "owner",
           "online",
           "lastSeenAt",
-          "packCount"
+          "packCount",
+          "ratedCapacityAh"
         ]
       },
       "DeviceRole": {
@@ -411,6 +420,69 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "BatteryType": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "LIFEPO4"
+          },
+          "name": {
+            "type": "string"
+          },
+          "chemistry": {
+            "type": "string"
+          },
+          "cellMinV": {
+            "type": "number",
+            "description": "Batas under-voltage per cell (V)."
+          },
+          "cellNominalV": {
+            "type": "number"
+          },
+          "cellMaxV": {
+            "type": "number",
+            "description": "Batas over-voltage per cell (V)."
+          },
+          "cellWarnLowV": {
+            "type": "number",
+            "nullable": true
+          },
+          "cellWarnHighV": {
+            "type": "number",
+            "nullable": true
+          },
+          "socCurve": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "description": "Titik [tegangan cell (V), SoC (%)] menaik; tidak ada bila tipe tanpa kurva."
+          },
+          "isSystem": {
+            "type": "boolean",
+            "description": "Tipe bawaan (tidak bisa dihapus)."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "chemistry",
+          "cellMinV",
+          "cellNominalV",
+          "cellMaxV",
+          "cellWarnLowV",
+          "cellWarnHighV",
+          "isSystem"
         ]
       },
       "DeviceStats": {
@@ -540,6 +612,14 @@
           "packCount": {
             "type": "integer"
           },
+          "ratedCapacityAh": {
+            "type": "number",
+            "nullable": true,
+            "description": "Kapasitas rancangan (Ah), diisi manual."
+          },
+          "batteryType": {
+            "$ref": "#/components/schemas/BatteryType"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -571,6 +651,7 @@
           "online",
           "lastSeenAt",
           "packCount",
+          "ratedCapacityAh",
           "createdAt",
           "summary",
           "packs",
@@ -717,6 +798,20 @@
         "enum": [
           "viewer",
           "editor"
+        ]
+      },
+      "BatteryTypeList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatteryType"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "DashboardSummary": {
@@ -911,6 +1006,17 @@
           "name": {
             "type": "string",
             "maxLength": 100
+          },
+          "batteryTypeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "ratedCapacityAh": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 100000
           }
         },
         "required": [
@@ -924,11 +1030,23 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "batteryTypeId": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Hanya owner/admin. null = belum diatur."
+          },
+          "ratedCapacityAh": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 100000,
+            "description": "Hanya owner/admin."
           }
-        },
-        "required": [
-          "name"
-        ]
+        }
       },
       "CollaboratorList": {
         "type": "object",
@@ -1601,8 +1719,8 @@
         "tags": [
           "Device"
         ],
-        "summary": "Ubah nama device",
-        "description": "Owner atau editor.",
+        "summary": "Ubah device",
+        "description": "`name`: owner atau editor. `batteryTypeId` dan `ratedCapacityAh`: owner, atau admin yang anggota device. Minimal satu field.",
         "operationId": "updateDevice",
         "security": [
           {
@@ -1779,6 +1897,64 @@
           },
           "404": {
             "description": "NOT_FOUND: resource tidak ada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: kesalahan server (sertakan requestId saat melapor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/battery-types": {
+      "get": {
+        "tags": [
+          "Device"
+        ],
+        "summary": "Daftar tipe baterai",
+        "description": "Read-only, untuk pilihan `batteryTypeId`. Mendukung ETag/If-None-Match.",
+        "operationId": "listBatteryTypes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Semua tipe baterai",
+            "headers": {
+              "ETag": {
+                "description": "Validator. Kirim balik sebagai If-None-Match pada permintaan berikutnya.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatteryTypeList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Tidak berubah sejak ETag pada If-None-Match; tidak ada body. Pakai salinan lokal."
+          },
+          "401": {
+            "description": "UNAUTHORIZED: token hilang/kedaluwarsa/dicabut (atau kredensial salah)",
             "content": {
               "application/json": {
                 "schema": {
