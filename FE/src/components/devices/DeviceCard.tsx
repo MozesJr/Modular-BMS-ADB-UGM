@@ -3,7 +3,7 @@ import { useState, memo } from "react";
 import Link from "next/link";
 import Badge from "@/components/ui/badge/Badge";
 import type { Device, DeviceSparkPoint } from "@/types/device";
-import { formatAge, FRESHNESS_META } from "@/lib/freshness";
+import { formatAge, FRESHNESS_META, staleNotice } from "@/lib/freshness";
 import { cellDeviationsMv, deviationColor } from "@/lib/packMetrics";
 import { healthColor } from "@/lib/healthScore";
 import { deviceSummary } from "@/lib/deviceSummary";
@@ -105,12 +105,9 @@ function DeviceCardImpl({
     freshness.status !== "live" ? "idle" : totalPower < -1 ? "charging" : totalPower > 1 ? "discharging" : "idle";
 
   // Bug 1: bedakan "belum pernah kirim data" (nilai disembunyikan) dari "last known" (nilai
-  // diredupkan, label "Last known · <umur>") — lihat resolveLastSeenMs di lib/freshness.ts.
-  const freshnessLabel = neverReported
-    ? "Belum ada data"
-    : freshness.status === "offline"
-      ? `Last known · ${formatAge(freshness.ageMs)}`
-      : `${meta.label} · ${formatAge(freshness.ageMs)}`;
+  // diredupkan, label "Offline/Data basi · <umur>") — lihat resolveLastSeenMs di lib/freshness.ts.
+  const notice = staleNotice(freshness.status);
+  const freshnessLabel = neverReported ? "Belum ada data" : `${notice ?? meta.label} · ${formatAge(freshness.ageMs)}`;
 
   async function copyId(e: React.MouseEvent) {
     e.preventDefault();
@@ -169,6 +166,7 @@ function DeviceCardImpl({
         <div className="shrink-0 text-right" title={`Health ${health.score}/100`}>
           <div className={`text-lg font-extrabold tabular-nums ${hc.text}`}>{health.score}</div>
           <div className="text-[10px] uppercase tracking-wide text-gray-400">health</div>
+          {notice && <div className="text-[10px] font-semibold text-gray-500 dark:text-gray-400">{notice}</div>}
         </div>
       </div>
 
@@ -236,12 +234,11 @@ function DeviceCardImpl({
           {variant === "detailed" && (
             <span className="text-xs text-gray-400">{device.collaborators.length} kolab</span>
           )}
-          {/* Status ikut freshness dulu: live -> status alarm (OK/Warn/Critical); stale/offline
-              -> label netral "Data basi", TANPA "OK" (data basi bukan berarti aman). */}
+          {/* Status alarm hanya saat live. Stale/offline: tanpa status (terutama tanpa "OK": data basi bukan berarti
+              aman); keterangan Offline/Data basi ada di kiri dan di bawah skor. */}
           {!neverReported &&
-            (freshness.status !== "live" ? (
-              <span className="text-xs text-gray-400">Data basi · {formatAge(freshness.ageMs)}</span>
-            ) : realAlarms.some((a) => a.severity === "critical") ? (
+            freshness.status === "live" &&
+            (realAlarms.some((a) => a.severity === "critical") ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
                 {realAlarms.length} Critical
