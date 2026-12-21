@@ -800,6 +800,20 @@
           "editor"
         ]
       },
+      "BatteryTypeList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatteryType"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "DashboardSummary": {
         "type": "object",
         "properties": {
@@ -1883,6 +1897,64 @@
           },
           "404": {
             "description": "NOT_FOUND: resource tidak ada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: kesalahan server (sertakan requestId saat melapor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/battery-types": {
+      "get": {
+        "tags": [
+          "Device"
+        ],
+        "summary": "Daftar tipe baterai",
+        "description": "Read-only, untuk pilihan `batteryTypeId`. Mendukung ETag/If-None-Match.",
+        "operationId": "listBatteryTypes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Semua tipe baterai",
+            "headers": {
+              "ETag": {
+                "description": "Validator. Kirim balik sebagai If-None-Match pada permintaan berikutnya.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatteryTypeList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Tidak berubah sejak ETag pada If-None-Match; tidak ada body. Pakai salinan lokal."
+          },
+          "401": {
+            "description": "UNAUTHORIZED: token hilang/kedaluwarsa/dicabut (atau kredensial salah)",
             "content": {
               "application/json": {
                 "schema": {

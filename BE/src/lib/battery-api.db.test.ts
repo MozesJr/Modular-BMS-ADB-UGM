@@ -33,6 +33,7 @@ d("API tipe baterai (DB nyata sekali-pakai)", () => {
   let webDevice: typeof import("@/app/api/devices/[id]/route");
   let v1Devices: typeof import("@/app/api/v1/devices/route");
   let v1Device: typeof import("@/app/api/v1/devices/[id]/route");
+  let v1Types: typeof import("@/app/api/v1/battery-types/route");
   let schemas: typeof import("@/contracts/schemas");
   let validation: typeof import("@/contracts/battery-type");
   const token: Record<string, string> = {};
@@ -69,6 +70,7 @@ d("API tipe baterai (DB nyata sekali-pakai)", () => {
     webDevice = await import("@/app/api/devices/[id]/route");
     v1Devices = await import("@/app/api/v1/devices/route");
     v1Device = await import("@/app/api/v1/devices/[id]/route");
+    v1Types = await import("@/app/api/v1/battery-types/route");
     schemas = await import("@/contracts/schemas");
     validation = await import("@/contracts/battery-type");
     const sessions = await import("@/lib/token-sessions");
@@ -215,6 +217,15 @@ d("API tipe baterai (DB nyata sekali-pakai)", () => {
     const empty = await call(v1Device.GET, "owner", "GET", undefined, deviceId);
     expect("batteryType" in empty.json).toBe(false);
     expect((await call(webDevice.GET, "owner", "GET", undefined, deviceId)).json.batteryType).toBeNull();
+  });
+
+  it("v1 GET /battery-types: wajib login, semua user, tanpa deviceCount", async () => {
+    expect((await call(v1Types.GET as Handler, null, "GET")).status).toBe(401);
+    const r = await call(v1Types.GET as Handler, "viewer", "GET");
+    expect(r.status).toBe(200);
+    expect(schemas.BatteryTypeListSchema.safeParse(r.json).error?.issues).toBeUndefined();
+    expect(r.json.items.map((t: any) => t.code)).toEqual(expect.arrayContaining(["LIFEPO4", "LIION_HLY"]));
+    expect(r.json.items.some((t: any) => "deviceCount" in t)).toBe(false);
   });
 
   it("klaim device boleh sekaligus memilih tipe", async () => {

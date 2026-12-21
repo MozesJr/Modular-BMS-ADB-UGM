@@ -173,6 +173,26 @@ export interface paths {
         patch: operations["updateDevice"];
         trace?: never;
     };
+    "/api/v1/battery-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar tipe baterai
+         * @description Read-only, untuk pilihan `batteryTypeId`. Mendukung ETag/If-None-Match.
+         */
+        get: operations["listBatteryTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/summary": {
         parameters: {
             query?: never;
@@ -516,6 +536,9 @@ export interface components {
         };
         /** @enum {string} */
         CollaboratorRole: "viewer" | "editor";
+        BatteryTypeList: {
+            items: components["schemas"]["BatteryType"][];
+        };
         DashboardSummary: {
             deviceCount: number;
             onlineCount: number;
@@ -1223,6 +1246,53 @@ export interface operations {
             };
             /** @description NOT_FOUND: resource tidak ada */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL: kesalahan server (sertakan requestId saat melapor) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listBatteryTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Semua tipe baterai */
+            200: {
+                headers: {
+                    /** @description Validator. Kirim balik sebagai If-None-Match pada permintaan berikutnya. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatteryTypeList"];
+                };
+            };
+            /** @description Tidak berubah sejak ETag pada If-None-Match; tidak ada body. Pakai salinan lokal. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED: token hilang/kedaluwarsa/dicabut (atau kredensial salah) */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

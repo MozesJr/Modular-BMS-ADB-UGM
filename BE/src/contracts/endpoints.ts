@@ -2,6 +2,7 @@ import "./openapi-setup";
 import { OpenAPIRegistry } from "@asteasolutions/zod-to-openapi";
 import { z, type ZodType } from "zod";
 import {
+  BatteryTypeListSchema,
   AddCollaboratorRequestSchema,
   ClaimDeviceRequestSchema,
   CollaboratorListSchema,
@@ -234,6 +235,19 @@ endpoint({
   params: IdParam,
   success: { status: 200, description: "Detail device", schema: DeviceDetailSchema },
   errors: [401, 404],
+  headers: ETAG_HEADER,
+  notModified: true,
+});
+
+endpoint({
+  method: "get",
+  path: "/api/v1/battery-types",
+  tag: "Device",
+  summary: "Daftar tipe baterai",
+  description: "Read-only, untuk pilihan `batteryTypeId`. Mendukung ETag/If-None-Match.",
+  operationId: "listBatteryTypes",
+  success: { status: 200, description: "Semua tipe baterai", schema: BatteryTypeListSchema },
+  errors: [401],
   headers: ETAG_HEADER,
   notModified: true,
 });

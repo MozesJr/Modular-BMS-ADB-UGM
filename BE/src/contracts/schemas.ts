@@ -118,6 +118,8 @@ export const BatteryTypeSchema = z
   })
   .openapi("BatteryType");
 
+export const BatteryTypeListSchema = z.object({ items: z.array(BatteryTypeSchema) }).openapi("BatteryTypeList");
+
 const deviceBase = {
   id: z.string(),
   serialNumber: z.string(),
